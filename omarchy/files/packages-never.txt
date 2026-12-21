@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: packages from [omamobile] that must NOT be installed on our
+# phone, and why. Check after every transaction:
+#   pacman -Qq $(sed -n '/^# --- not installed/,/^# --- from Arch/p' packages-never.txt | grep -v '^#') 2>/dev/null
+#   -> must print nothing
+#   and for the second list the installed version must be Arch Linux ARM's:
+#   for p in $(sed -n '/^# --- from Arch/,$p' packages-never.txt | grep -v '^#'); do pacman -Qi $p 2>/dev/null | grep -E '^(Name|Version|Packager)'; done
+#   -> Packager is Arch Linux ARM's build system, version not 1:26.2.4-1.4 / 0.16.0-1 / 1.94.100-1.7
+#
+# --- not installed at all ---
+#
+# Our hand-placed modem, audio, GNSS and device files (modem/stage-manifest.tsv,
+# audio/stage-manifest.tsv) are the same paths these packages own: pacman
+# would stop on "exists in filesystem", or, forced, overwrite our fork.
+omamobile-modem
+omamobile-modem-sit
+omamobile-mmd
+omamobile-gnss
+omamobile-audio
+omamobile-speaker-tuning
+omamobile-sensors
+omamobile-telephony-tegu
+# device packages: other phones' boards; stallion's exists only in the PR tree
+# (its graphics start, Trusty start, modem units, storage guard etc. are
+# either placed by hand already or must not run)
+omamobile-device-akita
+omamobile-device-cheetah
+omamobile-device-dodge
+omamobile-device-felix
+omamobile-device-husky
+omamobile-device-lynx
+omamobile-device-oriole
+omamobile-device-panther
+omamobile-device-raven
+omamobile-device-tegu
+omamobile-device-stallion
+# fingerprint: omamobile-fp runs storageproxyd, which writes Trusty's RPMB
+# superblock and breaks Android's fingerprints/Gatekeeper on the shared phone
+# (dualboot/REPORT.md B.3 item 3). Also never enable fprintd enrolment here.
+omamobile-fingerprint
+# kernel and slot B writer: our kernel is built and flashed by us
+linux-omamobile
+omamobile-boot-update
+# installer and other opt-ins
+omamobile-install-link
+omamobile-waydroid
+omamobile-remote
+omamobile-mirror
+# --- from Arch Linux ARM only, never [omamobile]'s copy ---
+# Older Mesa (26.2.4 with the G715 backport): Arch Linux ARM's 26.3.2 already
+# drives the Mali-G715 here and Plasma uses it. [omamobile] is first in our
+# pacman.conf, but pacman never downgrades on -Syu ("local is newer"); only an
+# explicit "pacman -S mesa" or "omamobile/mesa" would.
+mesa
+vulkan-panfrost
+vulkan-mesa-implicit-layers
+# needs libdisplay-info.so=3, gone from Arch Linux ARM (packages.txt)
+aquamarine
+# omamobile's fingerprint build is for omamobile-fingerprint only
+libfprint

@@ -1,0 +1,6 @@
+# Google's proprietary file (from the factory image via build/vendor-fw/out):
+# never commit or publish. build-stage copies it into the stage locally.
+/stage/usr/lib/firmware/updates/ti_sp_tuning-stallion.bin
+# Build scratch and phone logs.
+/work/
+/logs/

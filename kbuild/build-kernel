@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Собирает ядро Pixel 10a скриптом pixelinux (те же закреплённые исходники и компилятор).
+# Результат: build/cache/ubuntu-mobile/kernel/out-stallion. JOBS задаёт число потоков.
+set -euo pipefail
+here=$(cd "$(dirname -- "$0")/.." && pwd)
+docker build -q -t linuxonpixel-kbuild "$here/kbuild" >/dev/null
+mkdir -p "$here/build/cache" "$here/build/home"
+exec docker run --rm --user "$(id -u):$(id -g)" \
+    -v "$here:$here" -w "$here/upstream/pixelinux" \
+    -e HOME="$here/build/home" -e XDG_CACHE_HOME="$here/build/cache" -e JOBS="${JOBS:-12}" \
+    linuxonpixel-kbuild scripts/build-stallion-kernel

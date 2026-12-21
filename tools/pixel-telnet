@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Выполняет команду в отладочной оболочке начальной системы телефона (telnet 10.72.10.2:23).
+Использование: tools/pixel-telnet 'команда' [секунд ожидания]"""
+import re, socket, sys, time
+cmd = sys.argv[1]; wait = float(sys.argv[2]) if len(sys.argv) > 2 else 5
+s = socket.create_connection(("10.72.10.2", 23), timeout=5)
+s.settimeout(0.3)
+mark = "__END_%d__" % int(time.time())
+def pump(until):
+    buf = b""; end = time.time() + until
+    while time.time() < end:
+        try:
+            d = s.recv(65536)
+            if not d: break
+            buf += d
+        except socket.timeout:
+            pass
+        if mark.encode() in buf: break
+    return buf
+pump(1)
+s.sendall(("stty -echo 2>/dev/null; " + cmd + "; echo " + mark[:5] + "'" + mark[5:] + "'\r\n").encode())
+out = pump(wait)
+out = re.sub(rb"\xff[\xfb-\xfe].", b"", out).decode(errors="replace").replace("\r", "")
+print(out.split(mark)[0].split("\n", 1)[-1], end="")

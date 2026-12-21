@@ -1,0 +1,35 @@
+# Запускает Phosh на tty7 от первого пользователя (в пакете Arch системного юнита нет).
+[Unit]
+Description=Phosh, a shell for mobile phones
+After=systemd-user-sessions.service plymouth-quit-wait.service systemd-logind.service
+Conflicts=getty@tty7.service
+ConditionPathExists=/dev/tty0
+
+[Service]
+# Без переключения консоли сеанс на tty7 не становится активным, и phoc не получает экран.
+ExecStartPre=+/usr/bin/chvt 7
+ExecStart=/usr/bin/phosh-session
+User=1000
+Group=1000
+PAMName=phosh
+WorkingDirectory=~
+Restart=always
+RestartSec=5
+TimeoutStartSec=30
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+Environment=XDG_CURRENT_DESKTOP=Phosh:GNOME
+Environment=XDG_SESSION_DESKTOP=phosh
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_SEAT=seat0
+Environment=XDG_VTNR=7
+
+[Install]
+WantedBy=graphical.target

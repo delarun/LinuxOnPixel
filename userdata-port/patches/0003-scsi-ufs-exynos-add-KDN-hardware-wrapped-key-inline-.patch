@@ -1,0 +1,656 @@
+From aa7a374c54265710f3868b89c637355bc26952c6 Mon Sep 17 00:00:00 2001
+From: LinuxOnPixel Port <port@local>
+Date: Mon, 21 Dec 2026 15:47:34 +0400
+Subject: [PATCH 3/4] scsi: ufs: exynos: add KDN hardware-wrapped key inline
+ crypto support
+
+Add GSA Key Distribution Network (KDN) hardware-wrapped key support to
+ufs-exynos so Tensor SoCs (e.g. zumapro / Pixel 10a) can use FMP inline
+encryption with BLK_CRYPTO_KEY_TYPE_HW_WRAPPED keys.
+
+Core UFS changes (mainline 7.3):
+- Pass lrbp->crypto_key_slot into vops->fill_crypto_prdt() and skip
+  writing standard UFSHCI UTRD crypto fields when
+  UFSHCD_QUIRK_KEYS_IN_PRDT is set, since mainline 7.3 prepares UTRD
+  headers before calling ufshcd_map_sg().
+- Add vops->reprogram_all_keys() and invoke it from ufshcd_crypto_enable()
+  so Exynos KDN can restore all slots in one call via
+  gsa_kdn_restore_keys() after controller reset/resume (which also
+  enables GSA side-channel hardening).
+- Move ufshcd_pause_command_processing() and
+  ufshcd_resume_command_processing() declarations to include/ufs/ufshcd.h
+  and export them so ufs-exynos can drain in-flight I/O while
+  programming or evicting a KDN keyslot without deadlocking.
+
+Exynos UFS driver changes (CONFIG_SCSI_UFS_EXYNOS_KDN):
+- When the UFS DT node references GSA via "google,gsa" and use_kdn=1,
+  configure KDN in SW KDF + PRDT mode (MKE=1, DT=0, KE=0), verify
+  HSI2_KDN_CONTROL_MONITOR, register a 15-slot BLK_CRYPTO_KEY_TYPE_HW_WRAPPED
+  profile (program/evict/derive_sw_secret), and populate 128-byte KDN
+  PRDT entries with CRYPTO_ENABLE, CRYPTO_KEYSLOT, and big-endian DUN.
+- Propagate -EPROBE_DEFER from gsa_get_device(); fall back to legacy
+  raw-key FMP mode when "google,gsa" is absent from DT.
+
+Ported from Google's kernel/google-modules/soc/gs (branch
+android-gs-caimito-6.1-android16):
+- drivers/ufs/ufs-pixel-crypto.c
+- drivers/ufs/ufs-exynos-crypto.c
+---
+ drivers/ufs/core/ufshcd-crypto.c |  10 +-
+ drivers/ufs/core/ufshcd-crypto.h |  10 +-
+ drivers/ufs/core/ufshcd-priv.h   |   2 -
+ drivers/ufs/core/ufshcd.c        |   4 +-
+ drivers/ufs/host/Kconfig         |  11 ++
+ drivers/ufs/host/ufs-exynos.c    | 330 +++++++++++++++++++++++++++++--
+ drivers/ufs/host/ufs-exynos.h    |   2 +
+ include/ufs/ufshcd.h             |   7 +-
+ 8 files changed, 355 insertions(+), 21 deletions(-)
+
+diff --git a/drivers/ufs/core/ufshcd-crypto.c b/drivers/ufs/core/ufshcd-crypto.c
+index 9e63a9d..44be92d 100644
+--- a/drivers/ufs/core/ufshcd-crypto.c
++++ b/drivers/ufs/core/ufshcd-crypto.c
+@@ -110,7 +110,15 @@ bool ufshcd_crypto_enable(struct ufs_hba *hba)
+ 		return false;
+ 
+ 	/* Reset might clear all keys, so reprogram all the keys. */
+-	blk_crypto_reprogram_all_keys(&hba->crypto_profile);
++	if (hba->vops && hba->vops->reprogram_all_keys) {
++		int err = hba->vops->reprogram_all_keys(hba);
++
++		if (err)
++			dev_err(hba->dev, "failed to reprogram crypto keys: %d\n",
++				err);
++	} else {
++		blk_crypto_reprogram_all_keys(&hba->crypto_profile);
++	}
+ 
+ 	if (hba->quirks & UFSHCD_QUIRK_BROKEN_CRYPTO_ENABLE)
+ 		return false;
+diff --git a/drivers/ufs/core/ufshcd-crypto.h b/drivers/ufs/core/ufshcd-crypto.h
+index 8f66db9..ab3906a 100644
+--- a/drivers/ufs/core/ufshcd-crypto.h
++++ b/drivers/ufs/core/ufshcd-crypto.h
+@@ -25,10 +25,12 @@ static inline void ufshcd_prepare_lrbp_crypto(struct request *rq,
+ }
+ 
+ static inline void
+-ufshcd_prepare_req_desc_hdr_crypto(struct ufshcd_lrb *lrbp,
++ufshcd_prepare_req_desc_hdr_crypto(struct ufs_hba *hba,
++				   struct ufshcd_lrb *lrbp,
+ 				   struct request_desc_header *h)
+ {
+-	if (lrbp->crypto_key_slot < 0)
++	if (lrbp->crypto_key_slot < 0 ||
++	    (hba->quirks & UFSHCD_QUIRK_KEYS_IN_PRDT))
+ 		return;
+ 	h->enable_crypto = 1;
+ 	h->cci = lrbp->crypto_key_slot;
+@@ -44,6 +46,7 @@ static inline int ufshcd_crypto_fill_prdt(struct ufs_hba *hba,
+ 
+ 	if (crypt_ctx && hba->vops && hba->vops->fill_crypto_prdt)
+ 		return hba->vops->fill_crypto_prdt(hba, crypt_ctx,
++						   lrbp->crypto_key_slot,
+ 						   lrbp->ucd_prdt_ptr,
+ 						   scsi_sg_count(cmd));
+ 	return 0;
+@@ -79,7 +82,8 @@ static inline void ufshcd_prepare_lrbp_crypto(struct request *rq,
+ 					      struct ufshcd_lrb *lrbp) { }
+ 
+ static inline void
+-ufshcd_prepare_req_desc_hdr_crypto(struct ufshcd_lrb *lrbp,
++ufshcd_prepare_req_desc_hdr_crypto(struct ufs_hba *hba,
++				   struct ufshcd_lrb *lrbp,
+ 				   struct request_desc_header *h) { }
+ 
+ static inline int ufshcd_crypto_fill_prdt(struct ufs_hba *hba,
+diff --git a/drivers/ufs/core/ufshcd-priv.h b/drivers/ufs/core/ufshcd-priv.h
+index e55c2a0..43826ff 100644
+--- a/drivers/ufs/core/ufshcd-priv.h
++++ b/drivers/ufs/core/ufshcd-priv.h
+@@ -82,8 +82,6 @@ u32 ufshcd_mcq_read_mcqiacr(struct ufs_hba *hba, int i);
+ void ufshcd_mcq_write_mcqiacr(struct ufs_hba *hba, u32 val, int i);
+ int ufshcd_try_to_abort_task(struct ufs_hba *hba, int tag);
+ void ufshcd_release_scsi_cmd(struct ufs_hba *hba, struct scsi_cmnd *cmd);
+-int ufshcd_pause_command_processing(struct ufs_hba *hba, u64 timeout_us);
+-void ufshcd_resume_command_processing(struct ufs_hba *hba);
+ int ufshcd_scale_clks(struct ufs_hba *hba, unsigned long freq, bool scale_up);
+ 
+ /**
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index d73c3e5..90cb804 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -1372,6 +1372,7 @@ int ufshcd_pause_command_processing(struct ufs_hba *hba, u64 timeout_us)
+ 
+ 	return ret;
+ }
++EXPORT_SYMBOL_GPL(ufshcd_pause_command_processing);
+ 
+ /**
+  * ufshcd_resume_command_processing - Resume command processing
+@@ -1387,6 +1388,7 @@ void ufshcd_resume_command_processing(struct ufs_hba *hba)
+ 	blk_mq_unquiesce_tagset(&hba->host->tag_set);
+ 	mutex_unlock(&hba->host->scan_mutex);
+ }
++EXPORT_SYMBOL_GPL(ufshcd_resume_command_processing);
+ 
+ /**
+  * ufshcd_scale_gear - scale up/down UFS gear
+@@ -2809,7 +2811,7 @@ ufshcd_prepare_req_desc_hdr(struct ufs_hba *hba, struct ufshcd_lrb *lrbp,
+ 		h->interrupt = 1;
+ 
+ 	/* Prepare crypto related dwords */
+-	ufshcd_prepare_req_desc_hdr_crypto(lrbp, h);
++	ufshcd_prepare_req_desc_hdr_crypto(hba, lrbp, h);
+ 
+ 	/*
+ 	 * assigning invalid value for command status. Controller
+diff --git a/drivers/ufs/host/Kconfig b/drivers/ufs/host/Kconfig
+index ff170c0..c56b881 100644
+--- a/drivers/ufs/host/Kconfig
++++ b/drivers/ufs/host/Kconfig
+@@ -132,6 +132,17 @@ config SCSI_UFS_VARIABLE_SG_ENTRY_SIZE
+ 	bool
+ 	default y if SCSI_UFS_EXYNOS && SCSI_UFS_CRYPTO
+ 
++config SCSI_UFS_EXYNOS_KDN
++	bool "Exynos UFS KDN hardware-wrapped key inline encryption"
++	depends on SCSI_UFS_EXYNOS && SCSI_UFS_CRYPTO && GOOGLE_GSA
++	depends on GOOGLE_GSA=y || SCSI_UFS_EXYNOS=m
++	help
++	  Support hardware-wrapped inline encryption keys via the Google
++	  Security Anchor (GSA) Key Distribution Network (KDN) on Tensor SoCs
++	  when the UFS device tree node links to GSA via "google,gsa".
++	  When GSA is not linked in DT, the driver falls back to legacy raw-key
++	  FMP mode.
++
+ config SCSI_UFS_SPRD
+ 	tristate "Unisoc specific hooks to UFS controller platform driver"
+ 	depends on SCSI_UFSHCD_PLATFORM && (ARCH_SPRD || COMPILE_TEST)
+diff --git a/drivers/ufs/host/ufs-exynos.c b/drivers/ufs/host/ufs-exynos.c
+index 49d0ce2..3b6dba7 100644
+--- a/drivers/ufs/host/ufs-exynos.c
++++ b/drivers/ufs/host/ufs-exynos.c
+@@ -21,6 +21,9 @@
+ #include <linux/pinctrl/consumer.h>
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
++#if IS_ENABLED(CONFIG_SCSI_UFS_EXYNOS_KDN)
++#include <linux/soc/google/gsa.h>
++#endif
+ 
+ #include <ufs/ufshcd.h>
+ #include "ufshcd-pltfrm.h"
+@@ -1415,6 +1418,36 @@ struct fmp_sg_entry {
+ 	__be64 reserved[2];
+ };
+ 
++#if IS_ENABLED(CONFIG_SCSI_UFS_EXYNOS_KDN)
++static bool use_kdn = true;
++module_param(use_kdn, bool, 0444);
++MODULE_PARM_DESC(use_kdn,
++		 "Use GSA KDN hardware-wrapped keys when google,gsa is linked in DT");
++
++#define HSI2_KDN_CONTROL_MONITOR	0x400
++#define MKE_MONITOR			BIT(0)
++#define DT_MONITOR			BIT(1)
++
++#define KDN_PRDT_CRYPTO_ENABLE		BIT(31)
++#define KDN_PRDT_CRYPTO_KEYSLOT(slot)	((u32)(slot) << 18)
++
++/**
++ * struct kdn_sg_entry - PRDT entry format for FMP in KDN PRDT mode (DT=0, KE=0)
++ *
++ * @base: Standard PRDT entry; high bits of @base.size carry the crypto enable
++ *	bit and KDN keyslot index.
++ * @iv: 128-bit IV with bytes reversed (big-endian DUN in @iv[1])
++ * @nonce: Unused when KE=0 (SW KDF mode)
++ * @reserved: Padding to 128 bytes (CFG_DESCTYPE_3)
++ */
++struct kdn_sg_entry {
++	struct ufshcd_sg_entry base;
++	__be64 iv[2];
++	__le32 nonce[4];
++	__le32 reserved[20];
++};
++#endif
++
+ #define SMC_CMD_FMP_SECURITY	\
+ 	ARM_SMCCC_CALL_VAL(ARM_SMCCC_FAST_CALL, ARM_SMCCC_SMC_64, \
+ 			   ARM_SMCCC_OWNER_SIP, 0x1810)
+@@ -1428,7 +1461,247 @@ struct fmp_sg_entry {
+ #define SMU_INIT			0
+ #define CFG_DESCTYPE_3			3
+ 
+-static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
++#if IS_ENABLED(CONFIG_SCSI_UFS_EXYNOS_KDN)
++static int exynos_ufs_kdn_program_slot(struct ufs_hba *hba,
++				       struct exynos_ufs *ufs,
++				       unsigned int slot,
++				       const void *key_blob,
++				       size_t key_blob_len)
++{
++	int err;
++
++	/*
++	 * During initial ufshcd_init_crypto() the controller is not yet
++	 * operational and no requests can be in flight.
++	 */
++	if (hba->ufshcd_state != UFSHCD_STATE_OPERATIONAL)
++		return gsa_kdn_program_key(ufs->gsa_dev, slot,
++					   key_blob, key_blob_len);
++
++	/*
++	 * FMP/KDN hardware forbids concurrent encrypted I/O while a KDN
++	 * keyslot is being programmed or evicted.
++	 */
++	err = ufshcd_pause_command_processing(hba, 5 * USEC_PER_SEC);
++	if (err) {
++		dev_err(hba->dev, "kdn: failed to pause UFS commands: %d\n", err);
++		return err;
++	}
++
++	err = gsa_kdn_program_key(ufs->gsa_dev, slot, key_blob, key_blob_len);
++	ufshcd_resume_command_processing(hba);
++
++	return err;
++}
++
++static int exynos_ufs_kdn_keyslot_program(struct blk_crypto_profile *profile,
++					  const struct blk_crypto_key *key,
++					  unsigned int slot)
++{
++	struct ufs_hba *hba = ufs_hba_from_crypto_profile(profile);
++	struct exynos_ufs *ufs = ufshcd_get_variant(hba);
++	int err;
++
++	dev_dbg(hba->dev, "kdn: programming slot %u (%u-byte wrapped key)\n",
++		slot, key->size);
++
++	err = exynos_ufs_kdn_program_slot(hba, ufs, slot,
++					  key->bytes, key->size);
++	if (err)
++		dev_err(hba->dev, "kdn: failed to program slot %u: %d\n",
++			slot, err);
++	return err;
++}
++
++static int exynos_ufs_kdn_keyslot_evict(struct blk_crypto_profile *profile,
++					const struct blk_crypto_key *key,
++					unsigned int slot)
++{
++	struct ufs_hba *hba = ufs_hba_from_crypto_profile(profile);
++	struct exynos_ufs *ufs = ufshcd_get_variant(hba);
++	int err;
++
++	dev_dbg(hba->dev, "kdn: evicting slot %u\n", slot);
++
++	err = exynos_ufs_kdn_program_slot(hba, ufs, slot, NULL, 0);
++	if (err)
++		dev_err(hba->dev, "kdn: failed to evict slot %u: %d\n",
++			slot, err);
++	return err;
++}
++
++static int
++exynos_ufs_kdn_derive_sw_secret(struct blk_crypto_profile *profile,
++				const u8 *eph_key, size_t eph_key_size,
++				u8 sw_secret[BLK_CRYPTO_SW_SECRET_SIZE])
++{
++	struct ufs_hba *hba = ufs_hba_from_crypto_profile(profile);
++	struct exynos_ufs *ufs = ufshcd_get_variant(hba);
++	int ret;
++
++	ret = gsa_kdn_derive_raw_secret(ufs->gsa_dev, sw_secret,
++					BLK_CRYPTO_SW_SECRET_SIZE,
++					eph_key, eph_key_size);
++	if (ret == BLK_CRYPTO_SW_SECRET_SIZE)
++		return 0;
++
++	dev_err(hba->dev, "kdn: failed to derive sw secret: ret=%d\n", ret);
++	if (ret < 0 && ret != -EIO && ret != -EINVAL)
++		return ret;
++	return -EBADMSG;
++}
++
++static const struct blk_crypto_ll_ops exynos_ufs_kdn_crypto_ops = {
++	.keyslot_program	= exynos_ufs_kdn_keyslot_program,
++	.keyslot_evict		= exynos_ufs_kdn_keyslot_evict,
++	.derive_sw_secret	= exynos_ufs_kdn_derive_sw_secret,
++};
++
++static void exynos_ufs_release_gsa(void *gsa)
++{
++	gsa_put_device(gsa);
++}
++
++static void exynos_ufs_kdn_check_hw(struct ufs_hba *hba, struct exynos_ufs *ufs)
++{
++	unsigned int val = 0;
++	int err;
++
++	if (!ufs->sysreg)
++		return;
++
++	err = regmap_read(ufs->sysreg, HSI2_KDN_CONTROL_MONITOR, &val);
++	if (err) {
++		dev_warn(hba->dev,
++			 "kdn: failed to read HSI2_KDN_CONTROL_MONITOR: %d\n",
++			 err);
++		return;
++	}
++
++	if ((val & (MKE_MONITOR | DT_MONITOR)) != MKE_MONITOR)
++		dev_warn(hba->dev,
++			 "kdn: unexpected HSI2_KDN_CONTROL_MONITOR: 0x%08x\n",
++			 val);
++}
++
++static int exynos_ufs_kdn_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
++{
++	struct blk_crypto_profile *profile = &hba->crypto_profile;
++	struct arm_smccc_res res;
++	struct device *gsa;
++	int err;
++
++	gsa = gsa_get_device(hba->dev);
++	if (IS_ERR(gsa))
++		return PTR_ERR(gsa);
++
++	err = devm_add_action_or_reset(hba->dev, exynos_ufs_release_gsa, gsa);
++	if (err)
++		return err;
++	ufs->gsa_dev = gsa;
++
++	err = gsa_kdn_set_operating_mode(ufs->gsa_dev, GSA_KDN_SW_KDF_MODE,
++					 GSA_KDN_UFS_DESCR_TYPE_PRDT);
++	if (err) {
++		dev_err(hba->dev, "kdn: failed to set operating mode: %d\n", err);
++		return err;
++	}
++	exynos_ufs_kdn_check_hw(hba, ufs);
++
++	BUILD_BUG_ON(sizeof(struct kdn_sg_entry) != 128);
++	arm_smccc_smc(SMC_CMD_FMP_SECURITY, 0, SMU_EMBEDDED, CFG_DESCTYPE_3,
++		      0, 0, 0, 0, &res);
++	if (res.a0) {
++		dev_err(hba->dev,
++			"kdn: SMC_CMD_FMP_SECURITY failed: %ld\n", res.a0);
++		return -EINVAL;
++	}
++	ufshcd_set_sg_entry_size(hba, sizeof(struct kdn_sg_entry));
++
++	arm_smccc_smc(SMC_CMD_SMU, SMU_INIT, SMU_EMBEDDED, 0, 0, 0, 0, 0, &res);
++	if (res.a0) {
++		dev_err(hba->dev,
++			"kdn: SMC_CMD_SMU(SMU_INIT) failed: %ld\n", res.a0);
++		return -EINVAL;
++	}
++
++	err = devm_blk_crypto_profile_init(hba->dev, profile, GSA_KDN_SLOT_NUM);
++	if (err)
++		return err;
++
++	profile->ll_ops = exynos_ufs_kdn_crypto_ops;
++	profile->max_dun_bytes_supported = sizeof(u64);
++	profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_HW_WRAPPED;
++	profile->dev = hba->dev;
++	profile->modes_supported[BLK_ENCRYPTION_MODE_AES_256_XTS] =
++		DATA_UNIT_SIZE;
++
++	ufs->kdn_enabled = true;
++	hba->caps |= UFSHCD_CAP_CRYPTO;
++	hba->quirks |= UFSHCD_QUIRK_CUSTOM_CRYPTO_PROFILE |
++		       UFSHCD_QUIRK_BROKEN_CRYPTO_ENABLE |
++		       UFSHCD_QUIRK_KEYS_IN_PRDT;
++
++	dev_info(hba->dev,
++		 "enabled FMP inline encryption with GSA KDN hardware-wrapped keys (%u slots)\n",
++		 GSA_KDN_SLOT_NUM);
++	return 0;
++}
++
++static int exynos_ufs_kdn_fill_prdt(struct ufs_hba *hba,
++				    const struct bio_crypt_ctx *crypt_ctx,
++				    int keyslot, void *prdt,
++				    unsigned int num_segments)
++{
++	struct kdn_sg_entry *kdn_prdt = prdt;
++	u64 dun = crypt_ctx->bc_dun[0];
++	unsigned int i;
++
++	if (WARN_ON_ONCE(keyslot < 0 || keyslot >= GSA_KDN_SLOT_NUM))
++		return -EINVAL;
++
++	for (i = 0; i < num_segments; i++) {
++		struct kdn_sg_entry *prd = &kdn_prdt[i];
++
++		if (prd->base.size != cpu_to_le32(DATA_UNIT_SIZE - 1)) {
++			dev_err(hba->dev,
++				"data segment is misaligned for KDN\n");
++			return -EIO;
++		}
++
++		prd->base.size |= cpu_to_le32(KDN_PRDT_CRYPTO_ENABLE |
++					      KDN_PRDT_CRYPTO_KEYSLOT(keyslot));
++		prd->iv[0] = 0;
++		prd->iv[1] = cpu_to_be64(dun + i);
++	}
++	return 0;
++}
++
++static int exynos_ufs_reprogram_all_keys(struct ufs_hba *hba)
++{
++	struct exynos_ufs *ufs = ufshcd_get_variant(hba);
++
++	if (!ufs->kdn_enabled) {
++		blk_crypto_reprogram_all_keys(&hba->crypto_profile);
++		return 0;
++	}
++
++	dev_dbg(hba->dev, "kdn: restoring keys via GSA\n");
++	return gsa_kdn_restore_keys(ufs->gsa_dev);
++}
++#else /* !CONFIG_SCSI_UFS_EXYNOS_KDN */
++static int exynos_ufs_kdn_fill_prdt(struct ufs_hba *hba,
++				    const struct bio_crypt_ctx *crypt_ctx,
++				    int keyslot, void *prdt,
++				    unsigned int num_segments)
++{
++	return -EOPNOTSUPP;
++}
++
++#define exynos_ufs_reprogram_all_keys NULL
++#endif /* CONFIG_SCSI_UFS_EXYNOS_KDN */
++
++static int exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
+ {
+ 	struct blk_crypto_profile *profile = &hba->crypto_profile;
+ 	struct arm_smccc_res res;
+@@ -1443,7 +1716,7 @@ static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
+ 	 */
+ 	if (!(ufshcd_readl(hba, REG_CONTROLLER_CAPABILITIES) &
+ 	      MASK_CRYPTO_SUPPORT))
+-		return;
++		return 0;
+ 
+ 	/*
+ 	 * The below sequence of SMC calls to enable FMP can be found in the
+@@ -1456,7 +1729,21 @@ static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
+ 	 * enable FMP support on SoCs with EXYNOS_UFS_OPT_UFSPR_SECURE.
+ 	 */
+ 	if (!(ufs->opts & EXYNOS_UFS_OPT_UFSPR_SECURE))
+-		return;
++		return 0;
++
++#if IS_ENABLED(CONFIG_SCSI_UFS_EXYNOS_KDN)
++	if (use_kdn) {
++		err = exynos_ufs_kdn_init(hba, ufs);
++		if (!err || err == -EPROBE_DEFER)
++			return err;
++		if (err != -ENODEV) {
++			dev_warn(hba->dev,
++				 "kdn: init failed (%d); disabling inline encryption\n",
++				 err);
++			return 0;
++		}
++	}
++#endif
+ 
+ 	/*
+ 	 * This call (which sets DESCTYPE to 0x3 in the FMPSECURITY0 register)
+@@ -1469,7 +1756,7 @@ static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
+ 		dev_warn(hba->dev,
+ 			 "SMC_CMD_FMP_SECURITY failed on init: %ld.  Disabling FMP support.\n",
+ 			 res.a0);
+-		return;
++		return 0;
+ 	}
+ 	ufshcd_set_sg_entry_size(hba, sizeof(struct fmp_sg_entry));
+ 
+@@ -1482,7 +1769,7 @@ static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
+ 		dev_err(hba->dev,
+ 			"SMC_CMD_SMU(SMU_INIT) failed: %ld.  Disabling FMP support.\n",
+ 			res.a0);
+-		return;
++		return 0;
+ 	}
+ 
+ 	/* Advertise crypto capabilities to the block layer. */
+@@ -1491,7 +1778,7 @@ static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
+ 		/* Only ENOMEM should be possible here. */
+ 		dev_err(hba->dev, "Failed to initialize crypto profile: %d\n",
+ 			err);
+-		return;
++		return 0;
+ 	}
+ 	profile->max_dun_bytes_supported = AES_BLOCK_SIZE;
+ 	profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_RAW;
+@@ -1507,6 +1794,7 @@ static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
+ 		       UFSHCD_QUIRK_BROKEN_CRYPTO_ENABLE |
+ 		       UFSHCD_QUIRK_KEYS_IN_PRDT;
+ 
++	return 0;
+ }
+ 
+ static void exynos_ufs_fmp_resume(struct ufs_hba *hba)
+@@ -1538,19 +1826,30 @@ static inline __be64 fmp_key_word(const u8 *key, int j)
+ /* Fill the PRDT for a request according to the given encryption context. */
+ static int exynos_ufs_fmp_fill_prdt(struct ufs_hba *hba,
+ 				    const struct bio_crypt_ctx *crypt_ctx,
+-				    void *prdt, unsigned int num_segments)
++				    int keyslot, void *prdt,
++				    unsigned int num_segments)
+ {
++	struct exynos_ufs *ufs = ufshcd_get_variant(hba);
+ 	struct fmp_sg_entry *fmp_prdt = prdt;
+-	const u8 *enckey = crypt_ctx->bc_key->bytes;
+-	const u8 *twkey = enckey + AES_KEYSIZE_256;
+-	u64 dun_lo = crypt_ctx->bc_dun[0];
+-	u64 dun_hi = crypt_ctx->bc_dun[1];
++	const u8 *enckey;
++	const u8 *twkey;
++	u64 dun_lo;
++	u64 dun_hi;
+ 	unsigned int i;
+ 
+ 	/* If FMP wasn't enabled, we shouldn't get any encrypted requests. */
+ 	if (WARN_ON_ONCE(!(hba->caps & UFSHCD_CAP_CRYPTO)))
+ 		return -EIO;
+ 
++	if (ufs->kdn_enabled)
++		return exynos_ufs_kdn_fill_prdt(hba, crypt_ctx, keyslot,
++						prdt, num_segments);
++
++	enckey = crypt_ctx->bc_key->bytes;
++	twkey = enckey + AES_KEYSIZE_256;
++	dun_lo = crypt_ctx->bc_dun[0];
++	dun_hi = crypt_ctx->bc_dun[1];
++
+ 	/* Configure FMP on each segment of the request. */
+ 	for (i = 0; i < num_segments; i++) {
+ 		struct fmp_sg_entry *prd = &fmp_prdt[i];
+@@ -1587,8 +1886,9 @@ static int exynos_ufs_fmp_fill_prdt(struct ufs_hba *hba,
+ 
+ #else /* CONFIG_SCSI_UFS_CRYPTO */
+ 
+-static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
++static int exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
+ {
++	return 0;
+ }
+ 
+ static void exynos_ufs_fmp_resume(struct ufs_hba *hba)
+@@ -1596,6 +1896,7 @@ static void exynos_ufs_fmp_resume(struct ufs_hba *hba)
+ }
+ 
+ #define exynos_ufs_fmp_fill_prdt NULL
++#define exynos_ufs_reprogram_all_keys NULL
+ 
+ #endif /* !CONFIG_SCSI_UFS_CRYPTO */
+ 
+@@ -1646,7 +1947,9 @@ static int exynos_ufs_init(struct ufs_hba *hba)
+ 
+ 	exynos_ufs_priv_init(hba, ufs);
+ 
+-	exynos_ufs_fmp_init(hba, ufs);
++	ret = exynos_ufs_fmp_init(hba, ufs);
++	if (ret)
++		goto out;
+ 
+ 	if (ufs->drv_data->drv_init) {
+ 		ret = ufs->drv_data->drv_init(ufs);
+@@ -2362,6 +2665,7 @@ static const struct ufs_hba_variant_ops ufs_hba_exynos_ops = {
+ 	.suspend			= exynos_ufs_suspend,
+ 	.resume				= exynos_ufs_resume,
+ 	.fill_crypto_prdt		= exynos_ufs_fmp_fill_prdt,
++	.reprogram_all_keys		= exynos_ufs_reprogram_all_keys,
+ };
+ 
+ static struct ufs_hba_variant_ops ufs_hba_exynosauto_vh_ops = {
+diff --git a/drivers/ufs/host/ufs-exynos.h b/drivers/ufs/host/ufs-exynos.h
+index 9718c78..95516f5 100644
+--- a/drivers/ufs/host/ufs-exynos.h
++++ b/drivers/ufs/host/ufs-exynos.h
+@@ -232,6 +232,8 @@ struct exynos_ufs {
+ 	ktime_t entry_hibern8_t;
+ 	const struct exynos_ufs_drv_data *drv_data;
+ 	struct regmap *sysreg;
++	struct device *gsa_dev;
++	bool kdn_enabled;
+ 	u32 iocc_offset;
+ 	u32 iocc_mask;
+ 	u32 iocc_val;
+diff --git a/include/ufs/ufshcd.h b/include/ufs/ufshcd.h
+index dfd302f..d5aa7bc 100644
+--- a/include/ufs/ufshcd.h
++++ b/include/ufs/ufshcd.h
+@@ -403,6 +403,7 @@ struct ufshcd_tx_eq_params {
+  * @device_reset: called to issue a reset pulse on the UFS device
+  * @config_scaling_param: called to configure clock scaling parameters
+  * @fill_crypto_prdt: initialize crypto-related fields in the PRDT
++ * @reprogram_all_keys: restore all programmed crypto keyslots after reset
+  * @event_notify: called to notify important events
+  * @mcq_config_resource: called to configure MCQ platform resources
+  * @get_hba_mac: reports maximum number of outstanding commands supported by
+@@ -459,7 +460,9 @@ struct ufs_hba_variant_ops {
+ 				struct devfreq_simple_ondemand_data *data);
+ 	int	(*fill_crypto_prdt)(struct ufs_hba *hba,
+ 				    const struct bio_crypt_ctx *crypt_ctx,
+-				    void *prdt, unsigned int num_segments);
++				    int keyslot, void *prdt,
++				    unsigned int num_segments);
++	int	(*reprogram_all_keys)(struct ufs_hba *hba);
+ 	void	(*event_notify)(struct ufs_hba *hba,
+ 				enum ufs_event_type evt, void *data);
+ 	int	(*mcq_config_resource)(struct ufs_hba *hba);
+@@ -1632,6 +1635,8 @@ void ufshcd_fixup_dev_quirks(struct ufs_hba *hba,
+ 
+ void ufshcd_hold(struct ufs_hba *hba);
+ void ufshcd_release(struct ufs_hba *hba);
++int ufshcd_pause_command_processing(struct ufs_hba *hba, u64 timeout_us);
++void ufshcd_resume_command_processing(struct ufs_hba *hba);
+ 
+ void ufshcd_clkgate_delay_set(struct device *dev, unsigned long value);
+ 

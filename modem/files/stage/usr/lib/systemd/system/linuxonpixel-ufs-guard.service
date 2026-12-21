@@ -1,0 +1,20 @@
+# LinuxOnPixel: set every UFS disk and partition read-only early at boot and
+# check it (modem/RUNBOOK.md, "Storage guard"). Not enabled by staging:
+#   systemctl enable linuxonpixel-ufs-guard
+# The modem's start (omamobile-stallion-modem-up) and the modem profile
+# refuse on their own while an NV partition is writable or mounted.
+[Unit]
+Description=LinuxOnPixel: UFS read-only guard
+DefaultDependencies=no
+After=systemd-udevd.service
+Before=sysinit.target local-fs-pre.target omamobile-stallion-modem-boot.service
+Wants=local-fs-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/linuxonpixel/ufs-guard apply
+ExecStart=/usr/lib/linuxonpixel/ufs-guard check
+
+[Install]
+WantedBy=sysinit.target

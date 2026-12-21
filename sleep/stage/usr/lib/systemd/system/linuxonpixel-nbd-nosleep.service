@@ -1,0 +1,21 @@
+# LinuxOnPixel (Pixel 10a): no system sleep while the root file system is the
+# PC's network disk (usbroot/init falls back to NBD over the USB gadget when
+# the DSU area on userdata does not pass its checks). A sleep takes the USB
+# link down, nbd-client loses its socket and the root goes with it; that is
+# "awake with dead storage" by construction. With the root on
+# /dev/mapper/linuxroot (dm-linear on sda34) the unit is skipped and holds
+# nothing. Not enabled by staging:
+#   systemctl enable linuxonpixel-nbd-nosleep.service
+# See sleep/REPORT.md.
+[Unit]
+Description=LinuxOnPixel: no sleep while the root is on NBD over USB
+After=local-fs.target
+
+[Service]
+Type=simple
+# Skip (exit 1) unless / is an NBD device.
+ExecCondition=/bin/sh -c 'case "$(findmnt -n -o SOURCE /)" in /dev/nbd*) exit 0 ;; *) exit 1 ;; esac'
+ExecStart=/usr/bin/systemd-inhibit --what=sleep --mode=block --who=linuxonpixel-nbd-root --why="root file system on NBD over USB" /usr/bin/sleep infinity
+
+[Install]
+WantedBy=multi-user.target

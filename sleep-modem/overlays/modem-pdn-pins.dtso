@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Pixel 10a (stallion): stock power-down pin states (pin-con-pdn = PREV) for
+ * the S5400 modem's eight AP2CP output lines, from Google's GPL
+ * zumapro-board-cp-s5400-sit.dtsi:165-218.
+ *
+ * NOT needed for s2idle (Step 1), where PERIC0/PERIC1 remain powered.
+ * Required as groundwork before any deep system sleep (SYS_SLEEP, Step 6)
+ * so that powering down PERIC0/PERIC1 does not drop AP2CP_CP_PWR_ON,
+ * AP2CP_NRESET, AP2CP_CP_WRST, AP2CP_PM_WRST or AP2CP_PARTIAL_RST and
+ * accidentally reset the modem.
+ *
+ * Note (AGENTS.md): Samsung pinctrl reads pin groups only at its own probe,
+ * so this overlay must be merged into the base DTB via fdtoverlay before
+ * boot (never applied at runtime). It also keeps cp2ap-wakeup (gpa5-1)
+ * untouched (pull-up in base DT, never stock's pull-down).
+ */
+/dts-v1/;
+/plugin/;
+
+#include <exynos/exynos-pinctrl.h>
+
+&pinctrl_peric0 {
+	s5400_ap2cp_peric0_pdn: s5400-ap2cp-peric0-pdn-pins {
+		samsung,pins = "gpp8-3", "gpp12-2", "gpp12-3",
+			       "gpp16-0", "gpp16-1", "gpp16-2", "gpp16-3";
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&pinctrl_peric1 {
+	s5400_ap2cp_peric1_pdn: s5400-ap2cp-peric1-pdn-pins {
+		samsung,pins = "gpp21-6";
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&{/cpif} {
+	pinctrl-names = "default";
+	pinctrl-0 = <&s5400_ap2cp_peric0_pdn>, <&s5400_ap2cp_peric1_pdn>;
+};

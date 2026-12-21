@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# callaudiod's D-Bus API (org.mobian_project.CallAudio) for omamobile-sitd:
+# GNOME Calls' speaker and mute buttons reach the modem's call audio
+# (calls/RUNBOOK.md, user service). Not enabled by the stage:
+#   systemctl --user enable --now linuxonpixel-callaudio.service
+[Unit]
+Description=Call audio bridge for GNOME Calls (speaker, mute) to omamobile-sitd
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.mobian_project.CallAudio
+ExecStart=/usr/bin/linuxonpixel-callaudio
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,308 @@
+From: LinuxOnPixel Deep-Sleep Project <noreply@local>
+Date: Mon, 21 Dec 2026 18:21:00 +0400
+Subject: [PATCH 2/4] pinctrl: samsung: zumapro: wire hardware eint_num, wake
+ masks and suspend/resume
+
+Stage 1 of deep-sleep/REPORT.md.
+
+Mainline's zumapro pinctrl currently leaves .suspend/.resume NULL on all
+zumapro_pin_ctrl[] controllers and omits PMU EINT_WAKEUP_MASK programming
+on zumapro_wkup_irq_chip. Enabling SYS_SLEEP (or C2-in-s2idle with PMU
+wake masks) requires fixing four concrete gaps verified against Google's
+GPL-2.0-only pinctrl-gs.c (android-gs-tegu-6.1-android16):
+
+1. Hardware EINT wake bit numbering: mainline computes bank->eint_num with
+   a running counter across probed banks, which breaks when CUSTOM_ALIVE
+   (gpn0..gpn9, hardware eint_num 0xC0..0xC9) or skipped unadvertised
+   ALIVE banks change the count. Copy preset bdata->eint_num in
+   samsung_pinctrl_get_soc_data(), populate zumapro's exact hardware
+   eint_num values (gpa0..gpa10 = 0..49, gpa5 = 50..57, gpn0..gpn9 =
+   0xC0..0xC9, gps4 = 0xFF), and preserve preset bank->eint_num in
+   exynos_eint_wkup_init() for zumapro_wkup_irq_chip.
+2. Out-of-bounds guard in gs101_wkup_irq_set_wake(): skip bits >= 96
+   (gpn0..gpn9 and gps4), matching Google's pinctrl-exynos.c:426.
+3. NULL-dereference guard in gs101_pinctrl_suspend()/resume(): banks with
+   eint_type == EINT_TYPE_GPIO on controllers without a parent controller
+   IRQ (such as gpa11/gpa12 on pinctrl_alive) have bank->soc_priv == NULL
+   and bank->irq_chip == NULL. Guard them before accessing save->eint_con.
+4. Keep digital EINT filter in s2idle: only switch wakeup EINTs to analog
+   filter when pm_suspend_target_state != PM_SUSPEND_TO_IDLE, avoiding
+   spurious glitches during s2idle while still using analog filter in
+   SYS_SLEEP when the digital filter clock stops.
+
+Wire zumapro_wkup_irq_chip to write GS101_EINT_WAKEUP_MASK (0x3a80..0x3a88)
+via exynos-pmu regmap (.retention_data = &no_retention_data on ALIVE,
+CUSTOM and FAR controllers) and wire gs101_pinctrl_suspend/resume on all
+non-GSA zumapro controllers (matching Google's pinctrl-gs.c:529-628).
+
+Requires Patch 0001 (0x3a80..0x3a88 exposed in zuma_pmu_registers[]).
+
+Signed-off-by: LinuxOnPixel Deep-Sleep Project <noreply@local>
+---
+
+diff --git a/drivers/pinctrl/samsung/pinctrl-samsung.c b/drivers/pinctrl/samsung/pinctrl-samsung.c
+--- a/drivers/pinctrl/samsung/pinctrl-samsung.c
++++ b/drivers/pinctrl/samsung/pinctrl-samsung.c
+@@ -1232,6 +1232,7 @@
+ 		bank->eint_type = bdata->eint_type;
+ 		bank->eint_mask = bdata->eint_mask;
+ 		bank->eint_offset = bdata->eint_offset;
++		bank->eint_num = bdata->eint_num;
+ 		bank->eint_con_offset = bdata->eint_con_offset;
+ 		bank->eint_mask_offset = bdata->eint_mask_offset;
+ 		bank->eint_pend_offset = bdata->eint_pend_offset;
+diff --git a/drivers/pinctrl/samsung/pinctrl-exynos.h b/drivers/pinctrl/samsung/pinctrl-exynos.h
+--- a/drivers/pinctrl/samsung/pinctrl-exynos.h
++++ b/drivers/pinctrl/samsung/pinctrl-exynos.h
+@@ -236,6 +236,18 @@
+ 		.name			= id				\
+ 	}
+ 
++#define ZUMA_PIN_BANK_EINTW(pins, reg, id, offs, fltcon_offs, eint_n) \
++	{								\
++		.type			= &exynos850_bank_type_alive,	\
++		.pctl_offset		= reg,				\
++		.nr_pins		= pins,				\
++		.eint_type		= EINT_TYPE_WKUP,		\
++		.eint_offset		= offs,				\
++		.eint_num		= eint_n,			\
++		.eint_fltcon_offset	= fltcon_offs,			\
++		.name			= id				\
++	}
++
+ #define ARTPEC_PIN_BANK_EINTG(pins, reg, id, offs)			\
+ 	{								\
+ 		.type			= &artpec_bank_type_off,	\
+diff --git a/drivers/pinctrl/samsung/pinctrl-exynos.c b/drivers/pinctrl/samsung/pinctrl-exynos.c
+--- a/drivers/pinctrl/samsung/pinctrl-exynos.c
++++ b/drivers/pinctrl/samsung/pinctrl-exynos.c
+@@ -24,6 +24,7 @@
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
+ #include <linux/string_choices.h>
++#include <linux/suspend.h>
+ #include <linux/regmap.h>
+ #include <linux/err.h>
+ #include <linux/soc/samsung/exynos-pmu.h>
+@@ -481,6 +482,11 @@
+ 	u32 bit, wakeup_reg, shift;
+ 
+ 	bit = bank->eint_num + irqd->hwirq;
++	if (bit >= MAX_WAKEUP_REG * BITS_PER_U32) {
++		dev_dbg(d->dev, "wake mask unsupported for %s-%lu (eint_num=%u)\n",
++			bank->name, irqd->hwirq, bank->eint_num);
++		return 0;
++	}
+ 	wakeup_reg = bit / BITS_PER_U32;
+ 	shift = bit - (wakeup_reg * BITS_PER_U32);
+ 
+@@ -674,10 +680,8 @@
+ };
+ 
+ /*
+- * Runtime EINT handling and s2idle wake: the wake-up EINTs are chained
+- * on GIC SPIs that stay enabled through s2idle, so a wake-enabled pin
+- * only has to stay unmasked. The G4 PMU system-wakeup masks are not
+- * implemented, so deeper system sleep states cannot wake from these pins.
++ * Tensor G4 (zumapro) wakeup EINT chip: uses hardware eint_num offsets
++ * (pinctrl-gs.c) and writes PMU EINT_WAKEUP_MASK(0..2) at 0x3a80..0x3a88.
+  */
+ static const struct exynos_irq_chip zumapro_wkup_irq_chip __initconst = {
+ 	.chip = {
+@@ -693,6 +697,9 @@
+ 	.eint_con = EXYNOS7_WKUP_ECON_OFFSET,
+ 	.eint_mask = EXYNOS7_WKUP_EMASK_OFFSET,
+ 	.eint_pend = EXYNOS7_WKUP_EPEND_OFFSET,
++	.eint_num_wakeup_reg = 3,
++	.eint_wake_mask_reg = GS101_EINT_WAKEUP_MASK,
++	.set_eint_wakeup_mask = gs101_pinctrl_set_eint_wakeup_mask,
+ };
+ 
+ /* list of external wakeup controllers supported */
+@@ -853,8 +860,10 @@
+ 			return -ENXIO;
+ 		}
+ 
+-		bank->eint_num = eint_num;
+-		eint_num = eint_num + bank->nr_pins;
++		if (irq_chip != &zumapro_wkup_irq_chip) {
++			bank->eint_num = eint_num;
++			eint_num = eint_num + bank->nr_pins;
++		}
+ 
+ 		if (!fwnode_property_present(bank->fwnode, "interrupts")) {
+ 			bank->eint_type = EINT_TYPE_WKUP_MUX;
+@@ -957,6 +966,8 @@
+ 	const void __iomem *regs = bank->eint_base;
+ 
+ 	if (bank->eint_type == EINT_TYPE_GPIO) {
++		if (!save || !bank->irq_chip)
++			return;
+ 		save->eint_con = readl(regs + EXYNOS_GPIO_ECON_OFFSET
+ 				       + bank->eint_offset);
+ 
+@@ -983,7 +994,8 @@
+ 			 bank->name, save->eint_mask);
+ 	} else if (bank->eint_type == EINT_TYPE_WKUP) {
+ 		exynos_set_wakeup(bank);
+-		exynos_eint_set_filter(bank, EXYNOS_FLTCON_ANALOG);
++		if (pm_suspend_target_state != PM_SUSPEND_TO_IDLE)
++			exynos_eint_set_filter(bank, EXYNOS_FLTCON_ANALOG);
+ 	}
+ }
+ 
+@@ -1015,6 +1027,8 @@
+ 		     + bank->eint_fltcon_offset;
+ 
+ 	if (bank->eint_type == EINT_TYPE_GPIO) {
++		if (!save || !bank->irq_chip)
++			return;
+ 		pr_debug("%s:     con %#010x => %#010x\n", bank->name,
+ 			 readl(regs + EXYNOS_GPIO_ECON_OFFSET
+ 			       + bank->eint_offset), save->eint_con);
+@@ -1040,7 +1054,8 @@
+ 		writel(save->eint_mask, regs + bank->irq_chip->eint_mask
+ 		       + bank->eint_offset);
+ 	} else if (bank->eint_type == EINT_TYPE_WKUP) {
+-		exynos_eint_set_filter(bank, EXYNOS_FLTCON_DIGITAL);
++		if (pm_suspend_target_state != PM_SUSPEND_TO_IDLE)
++			exynos_eint_set_filter(bank, EXYNOS_FLTCON_DIGITAL);
+ 	}
+ }
+ 
+diff --git a/drivers/pinctrl/samsung/pinctrl-exynos-arm64.c b/drivers/pinctrl/samsung/pinctrl-exynos-arm64.c
+--- a/drivers/pinctrl/samsung/pinctrl-exynos-arm64.c
++++ b/drivers/pinctrl/samsung/pinctrl-exynos-arm64.c
+@@ -2449,16 +2449,16 @@
+  * Copyright (c) 2017 Krzysztof Kozlowski <krzk@kernel.org>
+  */
+ static const struct samsung_pin_bank_data zumapro_pin_alive[] __initconst = {
+-	GS101_PIN_BANK_EINTW(4, 0x0, "gpa0", 0x00, 0x00),
+-	GS101_PIN_BANK_EINTW(6, 0x20, "gpa1", 0x04, 0x04),
+-	GS101_PIN_BANK_EINTW(4, 0x40, "gpa2", 0x08, 0x0c),
+-	GS101_PIN_BANK_EINTW(4, 0x60, "gpa3", 0x0c, 0x10),
+-	GS101_PIN_BANK_EINTW(2, 0x80, "gpa4", 0x10, 0x14),
+-	GS101_PIN_BANK_EINTW(6, 0xa0, "gpa6", 0x14, 0x18),
+-	GS101_PIN_BANK_EINTW(8, 0xc0, "gpa7", 0x18, 0x20),
+-	GS101_PIN_BANK_EINTW(4, 0xe0, "gpa8", 0x1c, 0x28),
+-	GS101_PIN_BANK_EINTW(7, 0x100, "gpa9", 0x20, 0x2c),
+-	GS101_PIN_BANK_EINTW(5, 0x120, "gpa10", 0x24, 0x34),
++	ZUMA_PIN_BANK_EINTW(4, 0x0, "gpa0", 0x00, 0x00, 0),
++	ZUMA_PIN_BANK_EINTW(6, 0x20, "gpa1", 0x04, 0x04, 4),
++	ZUMA_PIN_BANK_EINTW(4, 0x40, "gpa2", 0x08, 0x0c, 10),
++	ZUMA_PIN_BANK_EINTW(4, 0x60, "gpa3", 0x0c, 0x10, 14),
++	ZUMA_PIN_BANK_EINTW(2, 0x80, "gpa4", 0x10, 0x14, 18),
++	ZUMA_PIN_BANK_EINTW(6, 0xa0, "gpa6", 0x14, 0x18, 20),
++	ZUMA_PIN_BANK_EINTW(8, 0xc0, "gpa7", 0x18, 0x20, 26),
++	ZUMA_PIN_BANK_EINTW(4, 0xe0, "gpa8", 0x1c, 0x28, 34),
++	ZUMA_PIN_BANK_EINTW(7, 0x100, "gpa9", 0x20, 0x2c, 38),
++	ZUMA_PIN_BANK_EINTW(5, 0x120, "gpa10", 0x24, 0x34, 45),
+ 	{
+ 		.type			= &exynos850_bank_type_alive,
+ 		.pctl_offset		= 0x140,
+@@ -2480,20 +2480,20 @@
+ };
+ 
+ static const struct samsung_pin_bank_data zumapro_pin_custom[] __initconst = {
+-	GS101_PIN_BANK_EINTW(1, 0x0, "gpn0", 0x00, 0x00),
+-	GS101_PIN_BANK_EINTW(1, 0x20, "gpn1", 0x04, 0x04),
+-	GS101_PIN_BANK_EINTW(1, 0x40, "gpn2", 0x08, 0x08),
+-	GS101_PIN_BANK_EINTW(1, 0x60, "gpn3", 0x0c, 0x0c),
+-	GS101_PIN_BANK_EINTW(1, 0x80, "gpn4", 0x10, 0x10),
+-	GS101_PIN_BANK_EINTW(1, 0xa0, "gpn5", 0x14, 0x14),
+-	GS101_PIN_BANK_EINTW(1, 0xc0, "gpn6", 0x18, 0x18),
+-	GS101_PIN_BANK_EINTW(1, 0xe0, "gpn7", 0x1c, 0x1c),
+-	GS101_PIN_BANK_EINTW(1, 0x100, "gpn8", 0x20, 0x20),
+-	GS101_PIN_BANK_EINTW(1, 0x120, "gpn9", 0x24, 0x24),
++	ZUMA_PIN_BANK_EINTW(1, 0x0, "gpn0", 0x00, 0x00, 0xc0),
++	ZUMA_PIN_BANK_EINTW(1, 0x20, "gpn1", 0x04, 0x04, 0xc1),
++	ZUMA_PIN_BANK_EINTW(1, 0x40, "gpn2", 0x08, 0x08, 0xc2),
++	ZUMA_PIN_BANK_EINTW(1, 0x60, "gpn3", 0x0c, 0x0c, 0xc3),
++	ZUMA_PIN_BANK_EINTW(1, 0x80, "gpn4", 0x10, 0x10, 0xc4),
++	ZUMA_PIN_BANK_EINTW(1, 0xa0, "gpn5", 0x14, 0x14, 0xc5),
++	ZUMA_PIN_BANK_EINTW(1, 0xc0, "gpn6", 0x18, 0x18, 0xc6),
++	ZUMA_PIN_BANK_EINTW(1, 0xe0, "gpn7", 0x1c, 0x1c, 0xc7),
++	ZUMA_PIN_BANK_EINTW(1, 0x100, "gpn8", 0x20, 0x20, 0xc8),
++	ZUMA_PIN_BANK_EINTW(1, 0x120, "gpn9", 0x24, 0x24, 0xc9),
+ };
+ 
+ static const struct samsung_pin_bank_data zumapro_pin_far[] __initconst = {
+-	GS101_PIN_BANK_EINTW(8, 0x0, "gpa5", 0x00, 0x00),
++	ZUMA_PIN_BANK_EINTW(8, 0x0, "gpa5", 0x00, 0x00, 50),
+ };
+ 
+ static const struct samsung_pin_bank_data zumapro_pin_gsacore0[] __initconst = {
+@@ -2513,7 +2513,7 @@
+ };
+ 
+ static const struct samsung_pin_bank_data zumapro_pin_gsactrl[] __initconst = {
+-	GS101_PIN_BANK_EINTW(4, 0x0, "gps4", 0x00, 0x00),
++	ZUMA_PIN_BANK_EINTW(4, 0x0, "gps4", 0x00, 0x00, 0xff),
+ };
+ 
+ static const struct samsung_pin_bank_data zumapro_pin_hsi1[] __initconst = {
+@@ -2568,16 +2568,25 @@
+ 		.nr_banks	= ARRAY_SIZE(zumapro_pin_alive),
+ 		.eint_gpio_init	= exynos_eint_gpio_init,
+ 		.eint_wkup_init	= exynos_eint_wkup_init,
++		.suspend	= gs101_pinctrl_suspend,
++		.resume		= gs101_pinctrl_resume,
++		.retention_data	= &no_retention_data,
+ 	}, {
+ 		/* Controller 1: CUSTOM */
+ 		.pin_banks	= zumapro_pin_custom,
+ 		.nr_banks	= ARRAY_SIZE(zumapro_pin_custom),
+ 		.eint_wkup_init	= exynos_eint_wkup_init,
++		.suspend	= gs101_pinctrl_suspend,
++		.resume		= gs101_pinctrl_resume,
++		.retention_data	= &no_retention_data,
+ 	}, {
+ 		/* Controller 2: FAR */
+ 		.pin_banks	= zumapro_pin_far,
+ 		.nr_banks	= ARRAY_SIZE(zumapro_pin_far),
+ 		.eint_wkup_init	= exynos_eint_wkup_init,
++		.suspend	= gs101_pinctrl_suspend,
++		.resume		= gs101_pinctrl_resume,
++		.retention_data	= &no_retention_data,
+ 	}, {
+ 		/* Controller 3: GSACORE0 */
+ 		.pin_banks	= zumapro_pin_gsacore0,
+@@ -2608,26 +2617,36 @@
+ 		.pin_banks	= zumapro_pin_hsi1,
+ 		.nr_banks	= ARRAY_SIZE(zumapro_pin_hsi1),
+ 		.eint_gpio_init	= exynos_eint_gpio_init,
++		.suspend	= gs101_pinctrl_suspend,
++		.resume		= gs101_pinctrl_resume,
+ 	}, {
+ 		/* Controller 9: HSI2 */
+ 		.pin_banks	= zumapro_pin_hsi2,
+ 		.nr_banks	= ARRAY_SIZE(zumapro_pin_hsi2),
+ 		.eint_gpio_init	= exynos_eint_gpio_init,
++		.suspend	= gs101_pinctrl_suspend,
++		.resume		= gs101_pinctrl_resume,
+ 	}, {
+ 		/* Controller 10: HSI2UFS */
+ 		.pin_banks	= zumapro_pin_hsi2ufs,
+ 		.nr_banks	= ARRAY_SIZE(zumapro_pin_hsi2ufs),
+ 		.eint_gpio_init	= exynos_eint_gpio_init,
++		.suspend	= gs101_pinctrl_suspend,
++		.resume		= gs101_pinctrl_resume,
+ 	}, {
+ 		/* Controller 11: PERIC0 */
+ 		.pin_banks	= zumapro_pin_peric0,
+ 		.nr_banks	= ARRAY_SIZE(zumapro_pin_peric0),
+ 		.eint_gpio_init	= exynos_eint_gpio_init,
++		.suspend	= gs101_pinctrl_suspend,
++		.resume		= gs101_pinctrl_resume,
+ 	}, {
+ 		/* Controller 12: PERIC1 */
+ 		.pin_banks	= zumapro_pin_peric1,
+ 		.nr_banks	= ARRAY_SIZE(zumapro_pin_peric1),
+ 		.eint_gpio_init	= exynos_eint_gpio_init,
++		.suspend	= gs101_pinctrl_suspend,
++		.resume		= gs101_pinctrl_resume,
+ 	},
+ };
+ 
+-- 
+2.47.0

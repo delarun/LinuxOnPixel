@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel, SKELETON (not built yet): the modules tree of OUR kernel build
+# as a package, so it has an owner: omamobile-omarchy's modules-cleanup timer
+# and Arch's linux-modules-cleanup keep packaged trees, and an update or a
+# rollback of the kernel is one pacman transaction on the rootfs side.
+# It carries no boot images and no hook: vendor_kernel_boot/boot/dtbo stay
+# flashed by hand (kbuild/), never by pacman (no omamobile-boot-update here).
+# Same sources as the project's linux-omamobile (pixelinux-pinned
+# linux-omamobile + stallion PR), but our own release string
+# (7.3.0-rc6-omamobile-push1-pocket-<sha>) and modules; so it conflicts with
+# linux-omamobile, which must never be installed on this phone.
+# Prebuilt input, no compiler: build on the PC with
+#   CARCH=aarch64 makepkg --nodeps --sign --key <linuxonpixel key>
+pkgname=linuxonpixel-kernel-stallion
+_out="$startdir/../../../build/cache/ubuntu-mobile/kernel/out-stallion"
+_rel=7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89
+pkgver=7.3.0rc6.pocket.1d246ceddf89
+pkgrel=1
+pkgdesc="LinuxOnPixel: kernel modules for the Pixel 10a kernel $_rel (boot images are flashed by hand)"
+arch=(aarch64)
+license=(GPL-2.0-only)
+depends=(kmod)
+conflicts=(linux-omamobile omamobile-boot-update)
+options=(!strip !debug)
+
+package() {
+  install -d "$pkgdir/usr/lib/modules"
+  zstd -dc "$_out/stallion/modules-$_rel.tar.zst" | tar -C "$pkgdir/usr/lib/modules" -xf - --no-same-owner
+  [[ -d $pkgdir/usr/lib/modules/$_rel ]] || { echo "the tarball has no $_rel" >&2; return 1; }
+  rm -f "$pkgdir/usr/lib/modules/$_rel"/{build,source}
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/linuxonpixel/kernel.release" <<<"$_rel"
+}
+# install: depmod runs from Arch's 60-depmod.hook (usr/lib/modules/*/ paths)

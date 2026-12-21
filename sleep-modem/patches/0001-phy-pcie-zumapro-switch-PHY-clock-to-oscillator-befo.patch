@@ -1,0 +1,83 @@
+From: LinuxOnPixel Sleep-Modem Analysis <noreply@local>
+Date: Mon, 21 Dec 2026 18:00:00 +0400
+Subject: [PATCH 1/2] phy/pci: zumapro: switch PHY clock to oscillator before
+ SOFT_PWR_RESET
+
+In Google's stock exynos_pcie_rc_poweroff() (pcie-exynos-rc.c:4052-4075),
+right after asserting PERST# and BEFORE disabling LTSSM and pulsing
+SOFT_PWR_RESET, the driver clears SOC+0x4000 bits [1:0] to switch the
+controller/PHY clock back to osc_clk ("level clk switching for stability").
+
+In our port, cp_zuma_phy_off() (pcie-gs201-cp.c) currently disables LTSSM
+and pulses SOFT_PWR_RESET while SOC+0x4000 still selects the PHY clock, and
+only afterwards calls phy_power_off(), which clears SOC+0x4000 bits [1:0].
+On Pixel 9a and Pixel 10a, the in-tree pcie-gs201-cp + phy-zuma-pcie stack
+has suffered rare silent hangs during idle link power cycles (two on 10a
+after 40 min and 16 h, two on 9a).
+
+Align the power-down sequence with stock without changing DT bindings:
+expose a .set_mode callback on the two-lane zumapro PHY that switches
+SOC+0x4000 back to osc_clk when called with (PHY_MODE_PCIE, 0), and call
+it from cp_zuma_phy_off() right after PERST# assertion and before LTSSM
+disable and SOFT_PWR_RESET. Keep the same clear in zuma_pcie_phy_x2_power_off()
+as a harmless fallback for any other caller.
+
+Step 3 of sleep-modem/REPORT.md (both drivers are modules: phy-zuma-pcie.ko
+and pcie-gs201-cp.ko).
+---
+ drivers/pci/controller/dwc/pcie-gs201-cp.c |  5 +++++
+ drivers/phy/samsung/phy-zuma-pcie.c        | 20 ++++++++++++++++++++
+ 2 files changed, 25 insertions(+)
+
+diff --git a/drivers/pci/controller/dwc/pcie-gs201-cp.c b/drivers/pci/controller/dwc/pcie-gs201-cp.c
+--- a/drivers/pci/controller/dwc/pcie-gs201-cp.c
++++ b/drivers/pci/controller/dwc/pcie-gs201-cp.c
+@@ -1099,6 +1099,11 @@ static void cp_zuma_phy_off(struct gs201_pcie_cp *cp)
+ 	if (!cp->phy_on)
+ 		return;
+ 	gpiod_direction_output(cp->perst, 1);
++	/*
++	 * Match stock exynos_pcie_rc_poweroff(): return SOC 0x4000 to osc_clk
++	 * before disabling LTSSM and pulsing SOFT_PWR_RESET.
++	 */
++	phy_set_mode_ext(cp->phy, PHY_MODE_PCIE, 0);
+ 	cp_elbi_write(cp, CP_ELBI_LTSSM_EN, 0);
+ 	cp_elbi_write(cp, CP_ELBI_APP_XFER_PENDING, 0);
+ 	cp_elbi_write(cp, CP_ELBI_IRQ0_EN, 0);
+diff --git a/drivers/phy/samsung/phy-zuma-pcie.c b/drivers/phy/samsung/phy-zuma-pcie.c
+--- a/drivers/phy/samsung/phy-zuma-pcie.c
++++ b/drivers/phy/samsung/phy-zuma-pcie.c
+@@ -716,11 +716,31 @@ static int zuma_pcie_phy_x2_power_off(struct phy *phy)
+ 	return 0;
+ }
+ 
++/*
++ * Allow the host controller to return SOC 0x4000 to the oscillator clock
++ * before LTSSM disable and SOFT_PWR_RESET, matching Google's stock
++ * exynos_pcie_rc_poweroff() ("level clk switching for stability").
++ */
++static int zuma_pcie_phy_x2_set_mode(struct phy *phy, enum phy_mode mode,
++				     int submode)
++{
++	struct zuma_pcie_phy *zp = phy_get_drvdata(phy);
++
++	if (mode != PHY_MODE_PCIE || submode != 0)
++		return -EINVAL;
++
++	zuma_phy_trace(zp, "pre-reset: return the PHY clock to the oscillator (SOC 0x4000)");
++	zuma_pcie_phy_rmw(zp->soc + ZUMA_SOC_CLK_MODE, ZUMA_SOC_CLK_MODE_SEL, 0);
++
++	return 0;
++}
++
+ static const struct phy_ops zuma_pcie_phy_x2_ops = {
+ 	.init		= zuma_pcie_phy_x2_init,
+ 	.power_on	= zuma_pcie_phy_x2_power_on,
+ 	.power_off	= zuma_pcie_phy_x2_power_off,
+ 	.calibrate	= zuma_pcie_phy_x2_calibrate,
++	.set_mode	= zuma_pcie_phy_x2_set_mode,
+ 	.owner		= THIS_MODULE,
+ };
+ 
+-- 
+2.47.0

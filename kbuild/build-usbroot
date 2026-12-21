@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Собирает build/usbroot/vendor_kernel_boot.img: начальная система, берущая корень с ПК по USB.
+set -euo pipefail
+here=$(cd "$(dirname -- "$0")/.." && pwd)
+docker build -q -t linuxonpixel-kbuild "$here/kbuild" >/dev/null
+exec docker run --rm --user "$(id -u):$(id -g)" -v "$here:$here" -w "$here" \
+    -e HOME="$here/build/home" -e XDG_CACHE_HOME="$here/build/cache" \
+    linuxonpixel-kbuild bash "$here/usbroot/build-inner" "$here"

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Запускает ВМ ARM64 в контейнере. SSH: 127.0.0.1:2222, экран по VNC: 127.0.0.1:5901.
+# vm/run [start|stop|ssh [команда]|shot ФАЙЛ.png|log]
+set -euo pipefail
+here=$(cd "$(dirname -- "$0")" && pwd)
+state=$here/state
+name=linuxonpixel-vm
+kernel=${VM_KERNEL:-/state/Image}
+initrd=${VM_INITRD-/state/initramfs-linux.img}
+case ${1:-start} in
+start)
+    docker run -d --rm --name "$name" -v "$state:/state" \
+        -p 127.0.0.1:2222:2222 -p 127.0.0.1:5901:5901 linuxonpixel-vm \
+        qemu-system-aarch64 -machine virt -cpu max -accel tcg,thread=multi \
+        -smp "${VM_CPUS:-6}" -m "${VM_MEM:-6G}" \
+        -kernel "$kernel" ${initrd:+-initrd "$initrd"} \
+        -append "root=/dev/vda rw console=ttyAMA0 ${VM_APPEND:-}" \
+        -drive if=none,id=root,file=/state/root.img,format=raw,cache=unsafe \
+        -device virtio-blk-pci,drive=root \
+        -netdev user,id=net,hostfwd=tcp:0.0.0.0:2222-:22 -device virtio-net-pci,netdev=net \
+        -device virtio-gpu-pci,xres=540,yres=1212 -device virtio-multitouch-pci -device virtio-keyboard-pci \
+        -device virtio-rng-pci \
+        -display none -vnc 0.0.0.0:1 \
+        -monitor unix:/state/monitor.sock,server,nowait \
+        -serial file:/state/serial.log
+    ;;
+stop) docker stop "$name" ;;
+ssh)
+    shift
+    exec ssh -F /dev/null -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
+        -o UserKnownHostsFile="$state/known_hosts" -o ConnectTimeout=20 \
+        -i "$state/id_ed25519" -p 2222 "${VM_USER:-root}@127.0.0.1" "$@"
+    ;;
+shot)
+    out=$(realpath "${2:?файл.png}")
+    docker exec "$name" bash -c 'echo "screendump /state/shot.ppm" | socat - unix:/state/monitor.sock >/dev/null; sleep 1; pnmtopng /state/shot.ppm >/state/shot.png'
+    cp "$state/shot.png" "$out"
+    ;;
+log) tail -n "${2:-40}" "$state/serial.log" ;;
+*) sed -n 2,3p "$0"; exit 2 ;;
+esac

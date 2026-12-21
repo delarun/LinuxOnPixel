@@ -1,0 +1,90 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: take the Omarchy trial off the phone and leave the Plasma
+# system as it was. Root, on the phone, from the kit directory.
+#   rollback-omarchy BACKUP_DIR              (dry run: prints what it would remove)
+#   rollback-omarchy BACKUP_DIR --yes [--purge-user]
+# BACKUP_DIR is what backup-before-omarchy wrote (its pacman-Qq.txt is the
+# "before" package set). Steps, printed as they run; stops at the first error:
+#   1. SDDM back to Plasma (switch-shell plasma, which restarts SDDM)
+#   2. remove every package that is installed now but was not before
+#      (pacman -Rn, one transaction; the [omamobile] patch hook's pre_remove
+#      restores Omarchy's own files first, harmless)
+#   3. packages that existed before but now come from [omamobile]
+#      (libcamera family): reinstall Arch Linux ARM's build
+#   4. /etc files the omarchy-settings scriptlet overwrote: etc-keep restore,
+#      then remove /etc/pam.d/omarchy-lock-password (lock-pam, owned by none)
+#   5. the stage files (install-stage --remove), pacman.conf additions
+#      (pacman-conf-omarchy remove), the two pacman keys (local signatures)
+#   6. --purge-user: userdel -r oma (otherwise oma and its home stay, inert)
+set -euo pipefail
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+backup=${1:?backup dir}; yes=${2:-}; purge=${3:-}
+[[ -f $backup/pacman-Qq.txt ]] || { echo "no $backup/pacman-Qq.txt" >&2; exit 1; }
+[[ $(id -u) == 0 ]] || { echo "run as root" >&2; exit 1; }
+say() { printf '==> %s\n' "$*"; }
+if [[ $yes != --yes ]]; then
+  echo "dry run. Packages installed now that were not in $backup/pacman-Qq.txt (step 2 removes them):"
+  comm -13 <(sort "$backup/pacman-Qq.txt") <(pacman -Qq | sort) | sed 's/^/  /'
+  echo "installed packages that come from [omamobile] (step 3 reinstalls Arch Linux ARM's):"
+  pacman -Sl omamobile 2>/dev/null | awk '$4 ~ /installed/ {print "  " $2 " " $3}'
+  echo "look through the first list (anything you installed yourself since?), then: $0 $backup --yes [--purge-user]"
+  exit 0
+fi
+
+say "1. Plasma back as the login shell"
+if [[ -x /usr/local/bin/switch-shell ]]; then
+  /usr/local/bin/switch-shell plasma
+else
+  echo "   no switch-shell; check /etc/sddm.conf.d by hand"
+fi
+
+say "2. packages added by the trial"
+mapfile -t added < <(comm -13 <(sort "$backup/pacman-Qq.txt") <(pacman -Qq | sort))
+printf '   %s\n' "${added[@]}"
+if ((${#added[@]})); then
+  pacman -Rn --noconfirm "${added[@]}"
+fi
+
+say "3. packages now from [omamobile] that were Arch Linux ARM's before"
+mapfile -t from_om < <(pacman -Sl omamobile 2>/dev/null | awk '$4 == "[installed]" || $4 ~ /^\[installed/ {print $2}')
+if ((${#from_om[@]})); then
+  printf '   %s\n' "${from_om[@]}"
+  targets=()
+  for p in "${from_om[@]}"; do
+    for r in core extra alarm; do
+      pacman -Sl "$r" 2>/dev/null | awk -v p="$p" '$2 == p {found=1} END {exit !found}' && { targets+=("$r/$p"); break; }
+    done
+  done
+  ((${#targets[@]})) && pacman -S --noconfirm "${targets[@]}"
+fi
+
+say "4. /etc files"
+[[ -x /usr/local/lib/linuxonpixel/etc-keep ]] && /usr/local/lib/linuxonpixel/etc-keep restore
+if [[ -f /etc/pam.d/omarchy-lock-password ]] && ! pacman -Qoq /etc/pam.d/omarchy-lock-password >/dev/null 2>&1; then
+  rm -f /etc/pam.d/omarchy-lock-password && echo "   removed /etc/pam.d/omarchy-lock-password"
+fi
+find /etc -name '*.pacsave' -newer "$backup/pacman-Qq.txt" 2>/dev/null | sed 's/^/   left for you to look at: /'
+
+say "5. stage files, pacman.conf, keys"
+manifest=/var/lib/linuxonpixel/omarchy-stage-manifest.tsv
+[[ -f $manifest ]] && "$here/install-stage" --remove "$manifest"
+# /etc/sddm.conf.d/90-linuxonpixel-autologin.conf stays: after step 1 it says
+# alarm / plasma-mobile, the same as 10-plasma-mobile.conf
+"$here/pacman-conf-omarchy" remove
+for k in 20567593566EEEE2DD8864608632C8075EB94673 6C84FE3D240709E70E27CC94B301F5EA62B249FE 40DFB630FF42BCFFB047046CF0134EE680CAC571 0C370F6E842C95CE724A651F8421F6BC798B6132; do
+  pacman-key --delete "$k" >/dev/null 2>&1 && echo "   pacman key $k deleted" || true
+done
+pacman -Sy
+
+say "6. user oma"
+if [[ $purge == --purge-user ]] && id oma >/dev/null 2>&1; then
+  loginctl terminate-user oma 2>/dev/null || true
+  userdel -r oma && echo "   oma and its home removed"
+else
+  echo "   oma kept (no --purge-user)"
+fi
+
+say "check"
+diff <(sort "$backup/pacman-Qq.txt") <(pacman -Qq | sort) && echo "   package set is the one from the backup"
+echo "   /etc/sddm.conf.d/90-linuxonpixel-autologin.conf now:"; cat /etc/sddm.conf.d/90-linuxonpixel-autologin.conf 2>/dev/null | grep -v '^#' | sed 's/^/     /'

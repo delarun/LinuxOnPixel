@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Pixel 10a (stallion, zumapro): the MCT v3 comparator 8 as the tick
+ * broadcast device. Apply on top of cpuidle/cpuidle-c1.dtso.
+ *
+ * Needs a kernel with sleep/0003-clocksource-add-zumapro-mct-v3-broadcast.patch
+ * (CONFIG_CLKSRC_ZUMAPRO_MCT_V3=y). A kernel without it matches nothing
+ * here, so this DTB is inert on today's Image.
+ *
+ * Stock: mct-v3@100D0000, "samsung,exynos-mct-v3", comparators 0..8 mapped
+ * to SPI 758..766 (mct-v3-map), comparators 0..7 used per CPU by
+ * exynos_mct_v3.ko; 8 unused. Stock's reg size is 0x800 but its driver
+ * touches comparators up to +0x918, so the page is mapped whole here.
+ * The classic MCT node (timer@10050000, cpuidle-full.dtso) must NOT be
+ * used: stock never drives that block and our boot stopped on it.
+ *
+ * No clock gate is described: stock's gate (its clock id 0x4e4) has no
+ * counterpart in our clk-zumapro; the runtime test (sleep/mct-v3 module)
+ * must first show the block answers with the bootloader's clock state.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+
+&soc {
+	mct_v3_bc: timer@100d0000 {
+		compatible = "google,zumapro-mct-v3-bc";
+		reg = <0x0 0x100d0000 0x1000>;
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SPI 766 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&oscclk>;
+		google,comparator = <8>;
+	};
+};

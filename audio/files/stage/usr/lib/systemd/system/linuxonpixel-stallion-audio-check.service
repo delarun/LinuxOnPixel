@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: after each AoC start (at boot or by hand), check that the
+# speaker amplifiers' register profiles loaded and that no forbidden AoC
+# route is on (audio/RUNBOOK.md). Read-only; the result goes to the journal
+# and /run/linuxonpixel/stallion-audio. Enabling it hooks it to the AoC unit
+# (WantedBy below); it never starts the AoC itself (Requisite).
+[Unit]
+Description=Check the Pixel 10a sound path after the AoC start
+After=omamobile-stallion-aoc.service omamobile-stallion-speaker-tuning.service
+Requisite=omamobile-stallion-aoc.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/linuxonpixel/audio/stallion-audio-check --wait 20
+RemainAfterExit=yes
+TimeoutStartSec=60
+
+[Install]
+WantedBy=omamobile-stallion-aoc.service

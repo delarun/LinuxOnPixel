@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Отдаёт файл образа телефону как сетевой диск NBD (старый простой протокол, его понимает busybox).
+Слушает только на адресе USB-сети телефона, чтобы образ не был виден из локальной сети.
+Использование: tools/nbd-serve ОБРАЗ [адрес=10.72.10.1] [порт=10809]
+NBD_FSYNC=1 включает честный сброс на диск ПК по каждой команде FLUSH (медленно)."""
+import os, socket, struct, sys, threading, time
+
+path = sys.argv[1]
+addr = sys.argv[2] if len(sys.argv) > 2 else "10.72.10.1"
+port = int(sys.argv[3]) if len(sys.argv) > 3 else 10809
+fd = os.open(path, os.O_RDWR)
+size = os.fstat(fd).st_size
+REQ = struct.Struct(">IHHQQI")
+
+def recvn(c, n):
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = c.recv(n - len(buf))
+        if not chunk:
+            raise EOFError
+        buf += chunk
+    return bytes(buf)
+
+def serve(c, peer):
+    print(f"клиент {peer} подключился", flush=True)
+    try:
+        c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        # flags: HAS_FLAGS | SEND_FLUSH | SEND_TRIM
+        c.sendall(b"NBDMAGIC" + struct.pack(">QQI", 0x00420281861253, size, 1 | 4 | 32) + bytes(124))
+        while True:
+            magic, _flags, cmd, handle, off, length = REQ.unpack(recvn(c, REQ.size))
+            if magic != 0x25609513:
+                raise ValueError("bad request magic")
+            err, data = 0, b""
+            if cmd == 0:
+                data = os.pread(fd, length, off)
+                data += bytes(length - len(data))
+            elif cmd == 1:
+                os.pwrite(fd, recvn(c, length), off)
+            elif cmd == 2:
+                break
+            elif cmd == 3:
+                # Сброс на диск ПК по каждой команде FLUSH тормозит телефон в разы.
+                # По умолчанию отвечаем сразу: данные уже в кэше ПК, теряются только при падении самого ПК.
+                if os.environ.get("NBD_FSYNC") == "1":
+                    os.fsync(fd)
+            elif cmd == 4:
+                pass
+            else:
+                err = 22
+            c.sendall(struct.pack(">IIQ", 0x67446698, err, handle) + data)
+    except (EOFError, ConnectionError, ValueError) as e:
+        print(f"клиент {peer}: {e!r}", flush=True)
+    finally:
+        os.fsync(fd)
+        c.close()
+        print(f"клиент {peer} отключился", flush=True)
+
+while True:
+    try:
+        s = socket.create_server((addr, port), reuse_port=False)
+        break
+    except OSError:
+        time.sleep(1)  # адрес появится, когда телефон выдаст его ПК по DHCP
+print(f"отдаю {path} ({size >> 20} МБ) на {addr}:{port}", flush=True)
+while True:
+    c, peer = s.accept()
+    threading.Thread(target=serve, args=(c, peer), daemon=True).start()

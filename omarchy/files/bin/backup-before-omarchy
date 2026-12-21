@@ -1,0 +1,30 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: what to save on the phone before the Omarchy install, so the
+# Plasma system can be put back exactly. Run as root on the phone. Writes
+# /var/backups/linuxonpixel/omarchy-<time>/ and prints its size; the main
+# session then copies it to the PC (except the home tarball if it is big).
+#   backup-before-omarchy
+set -euo pipefail
+dir=/var/backups/linuxonpixel/omarchy-$(date +%Y%m%d-%H%M%S)
+install -d -m 700 "$dir"
+cd "$dir"
+pacman -Qqe > pacman-Qqe.txt                 # explicitly installed (what to reinstall)
+pacman -Qq > pacman-Qq.txt                   # everything (the "before" set rollback diffs against)
+pacman -Q > pacman-Q-versions.txt
+pacman -Qm > pacman-Qm-foreign.txt || true   # not from any repository
+cp -a /etc/pacman.conf pacman.conf
+systemctl list-unit-files --no-legend --state=enabled,masked,static > systemd-system-units.txt || true
+runuser -u alarm -- systemctl --user list-unit-files --no-legend --state=enabled,masked > systemd-alarm-user-units.txt 2>/dev/null || true
+ls -la /usr/lib/modules > modules-trees.txt
+# /etc as it is (xattrs and ACLs too)
+tar --xattrs --acls -cpzf etc.tar.gz -C / etc
+# hand-placed files outside /etc that Omarchy packages touch nearby
+tar -cpzf usr-local.tar.gz -C / usr/local 2>/dev/null || true
+[[ -d /var/lib/sddm ]] && tar -cpzf var-lib-sddm.tar.gz -C / var/lib/sddm
+# alarm's home (Plasma settings); caches left out
+tar --exclude='alarm/.cache' --exclude='alarm/.local/share/Trash' -cpzf home-alarm.tar.gz -C /home alarm
+sha256sum ./* > SHA256SUMS
+du -sh "$dir"
+ls -la "$dir"
+echo "$dir"

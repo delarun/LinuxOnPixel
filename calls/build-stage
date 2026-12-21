@@ -1,0 +1,124 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Build calls/stage (a tree rooted at /), calls/stage-optional and
+# calls/stage-manifest.tsv: the proximity sensor and the in-call helpers for
+# the Pixel 10a on our Arch Linux ARM system (calls/RUNBOOK.md).
+# Offline, no root, no phone. Reads only:
+#   omamobile @ c47c6621 (build/cache/ubuntu-mobile/sources/...):
+#     packages/omamobile-sensors 0.2.3 (its package() = ./install DESTDIR)
+#   calls/files (our daemons, units, D-Bus file)
+#   modem/stage-manifest.tsv, audio/stage-manifest.tsv (never stage a path twice)
+# The modem-sit fork changes (earpiece, speaker switch) are not staged here:
+# they are files of modem/stage (RUNBOOK step 2 copies them by hand).
+set -euo pipefail
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+project=$(cd -- "$here/.." && pwd)
+PIN=c47c6621f1793e735e4f6627f407bcb9c1184b6a
+src=$project/build/cache/ubuntu-mobile/sources/omamobile-$PIN/packages
+sensors=$src/omamobile-sensors
+stage=$here/stage
+opt=$here/stage-optional
+work=$here/work
+files=$here/files
+
+[[ -x $sensors/install ]] || { echo "no pinned omamobile tree at $src" >&2; exit 1; }
+[[ $(cat "$sensors/version") == 0.2.3 ]] || { echo "omamobile-sensors is not 0.2.3" >&2; exit 1; }
+rm -rf -- "$stage" "$opt" "$work"
+mkdir -p "$stage" "$opt" "$work"
+
+# 1. omamobile-sensors 0.2.3: package() runs ./install "$pkgdir"; run as is,
+#    then left out or moved:
+#    - usr/lib/systemd/system/multi-user.target.wants/*: nothing is enabled
+#      by the stage (RUNBOOK step 5 enables the proxy)
+#    - usr/bin/omamobile-autorotate, usr/lib/omamobile-sensors/autorotate.py,
+#      usr/lib/systemd/user/omamobile-autorotate.service: Hyprland only
+#      (hyprctl); Plasma rotates through the proxy's API by itself
+#    - usr/share/dbus-1/system.d/net.hadess.SensorProxy.conf: the same path
+#      as iio-sensor-proxy's file (pacman owns it, a GNOME Calls/Plasma
+#      dependency on the phone). Staged as /etc/dbus-1/system.d/
+#      net.hadess.SensorProxy-omamobile.conf instead: dbus reads both
+#      directories, and ours adds the gyroscope interface to the same name
+"$sensors/install" "$work/sensors"
+rm -rf -- "$work/sensors/usr/lib/systemd/system/multi-user.target.wants"
+rm -f -- "$work/sensors/usr/bin/omamobile-autorotate" \
+         "$work/sensors/usr/lib/omamobile-sensors/autorotate.py" \
+         "$work/sensors/usr/lib/systemd/user/omamobile-autorotate.service"
+rmdir --ignore-fail-on-non-empty "$work/sensors/usr/lib/systemd/user"
+install -Dm644 "$work/sensors/usr/share/dbus-1/system.d/net.hadess.SensorProxy.conf" \
+  "$stage/etc/dbus-1/system.d/net.hadess.SensorProxy-omamobile.conf"
+rm -rf -- "$work/sensors/usr/share/dbus-1"
+cp -a "$work/sensors/." "$stage/"
+
+# 2. Ours: the in-call screen (proximity) and the CallAudio bridge.
+install -Dm644 "$files/call_screen.py" "$stage/usr/lib/linuxonpixel/calls/call_screen.py"
+install -Dm644 "$files/callaudio_bridge.py" "$stage/usr/lib/linuxonpixel/calls/callaudio_bridge.py"
+install -Dm755 "$files/linuxonpixel-call-screen" "$stage/usr/bin/linuxonpixel-call-screen"
+install -Dm755 "$files/linuxonpixel-callaudio" "$stage/usr/bin/linuxonpixel-callaudio"
+install -Dm644 "$files/systemd/linuxonpixel-call-screen.service" \
+  "$stage/usr/lib/systemd/user/linuxonpixel-call-screen.service"
+install -Dm644 "$files/systemd/linuxonpixel-callaudio.service" \
+  "$stage/usr/lib/systemd/user/linuxonpixel-callaudio.service"
+# Session-bus activation of the bridge in place of callaudiod's file
+# (/usr/share/dbus-1/services/, pacman's). /usr/local/share comes first in
+# the default XDG_DATA_DIRS; RUNBOOK step 7 checks who answers.
+install -Dm644 "$files/dbus/org.mobian_project.CallAudio.service" \
+  "$stage/usr/local/share/dbus-1/services/org.mobian_project.CallAudio.service"
+
+# 3. Optional: the panel's real refresh rate for the light and proximity
+#    sensor under it (omamobile-sensors README, OMAMOBILE_PANEL_HZ; the 8 Pro's
+#    device package sets drm). Only if the sensor reads nothing at 120 Hz
+#    (RUNBOOK step 6).
+install -Dm644 /dev/stdin "$opt/panel-hz/usr/lib/systemd/system/omamobile-sensor-proxy.service.d/20-linuxonpixel-panel-hz.conf" <<'EOF'
+# SPDX-License-Identifier: MIT
+# The TMD3719 under the panel times its conversions to the refresh rate the
+# AoC is told; told 60 while the panel runs at 120 it reads no light and no
+# proximity (omamobile-sensors README). drm: the proxy reads the DSI CRTC's
+# mode from DRM debugfs once a second while light or proximity is claimed.
+[Service]
+Environment=OMAMOBILE_PANEL_HZ=drm
+EOF
+
+# 4. Manifest; refuse any path the modem or audio stage already installs.
+manifest=$here/stage-manifest.tsv
+taken=$(mktemp)
+trap 'rm -f "$taken"' EXIT
+awk -F'\t' 'NR > 1 { p = $2; sub(/^\/[^/]*\//, "/", p); print $2; print p }' "$project/modem/stage-manifest.tsv" > "$taken"
+awk -F'\t' 'NR > 1 { print $1 }' "$project/audio/stage-manifest.tsv" >> "$taken"
+origin() {
+  case $1 in
+    /usr/lib/linuxonpixel/calls/*|/usr/bin/linuxonpixel-*|/usr/lib/systemd/user/linuxonpixel-*|/usr/local/share/dbus-1/*)
+      echo "calls/files (LinuxOnPixel)";;
+    /etc/dbus-1/system.d/net.hadess.SensorProxy-omamobile.conf)
+      echo "omamobile@c47c6621f179:packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf (renamed)";;
+    */20-linuxonpixel-panel-hz.conf) echo "calls/build-stage (LinuxOnPixel)";;
+    *) echo "omamobile@c47c6621f179:packages/omamobile-sensors 0.2.3 (./install)";;
+  esac
+}
+role() {
+  case $1 in
+    /usr/lib/omamobile-sensors/*|/usr/bin/omamobile-sensor-proxy|/usr/lib/systemd/system/omamobile-sensor-proxy.service|/etc/dbus-1/*)
+      echo "proximity: the AoC sensor proxy (enable: RUNBOOK step 5)";;
+    /usr/bin/omamobile-usf|/usr/bin/omamobile-gyro) echo "inert: bring-up and test tools";;
+    /usr/share/licenses/*) echo "licence";;
+    *call_screen*|*call-screen*) echo "user service: screen off at the ear (RUNBOOK step 6)";;
+    *panel-hz*) echo "optional: only if proximity reads nothing at 120 Hz";;
+    *) echo "user service: GNOME Calls speaker/mute to sitd (RUNBOOK step 7)";;
+  esac
+}
+{
+  printf 'tree\tpath\ttype\tbytes\tsha256\tsource\ton stallion\n'
+  for tree in stage stage-optional; do
+    (cd "$here/$tree" && find . -type f -o -type l | sed 's|^\.||' | LC_ALL=C sort) | while read -r path; do
+      f=$here/$tree$path
+      check=$path
+      [[ $tree == stage-optional ]] && check=/${path#/*/}
+      if grep -Fxq -- "$check" "$taken"; then
+        echo "$path is already staged by modem/ or audio/" >&2; exit 1
+      fi
+      printf '%s\t%s\tfile\t%s\t%s\t%s\t%s\n' "$tree" "$path" "$(stat -c %s "$f")" \
+        "$(sha256sum "$f" | cut -d' ' -f1)" "$(origin "$check")" "$(role "$check")"
+    done
+  done
+} > "$manifest"
+rm -rf -- "$work"
+echo "calls/stage: $(grep -c "^stage	" "$manifest") files, stage-optional: $(grep -c "^stage-optional	" "$manifest")"

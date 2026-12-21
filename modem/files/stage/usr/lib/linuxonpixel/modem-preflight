@@ -1,0 +1,127 @@
+#!/bin/bash
+# LinuxOnPixel: the modem's read-only preflight (modem/RUNBOOK.md, phase A).
+# Reads /proc, /sys, debugfs's clock flags and the journal; loads nothing,
+# writes nothing, opens no modem device, never touches PMU registers or the
+# modem's PCIe BAR space. Prints no identifier (no cdt_hwid, IMEI, serial).
+#   /usr/lib/linuxonpixel/modem-preflight        exit 0: no FAIL line
+set -uo pipefail
+fails=0 warns=0
+ok()   { printf 'PASS  %s\n' "$*"; }
+warn() { printf 'WARN  %s\n' "$*"; warns=$((warns + 1)); }
+fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails + 1)); }
+[[ $EUID -eq 0 ]] || { echo "run as root"; exit 2; }
+V=/usr/lib/omamobile-vendor
+DT=/proc/device-tree
+
+echo "== kernel and device tree"
+echo "      release $(uname -r)"
+[[ $(tr -d '\0' < $DT/compatible 2>/dev/null) == *google,zumapro-stallion* ]] && ok "board google,zumapro-stallion" || fail "not the 10a's device tree"
+if [[ -e $DT/cpif ]]; then
+  [[ $(tr -d '\0' < $DT/cpif/mif,name 2>/dev/null) == s5400 ]] && ok "/cpif node, mif,name s5400 (modem-cpif overlay applied)" || fail "/cpif node without mif,name s5400"
+else fail "no /cpif node: boot images without the modem-cpif overlay"; fi
+st=$(tr -d '\0' < "$DT/soc/pcie@12100000/status" 2>/dev/null || echo okay)
+[[ $st == okay ]] && ok "pcie@12100000 (modem link) enabled" || fail "pcie@12100000 status $st"
+for n in plat config; do
+  [[ -d /sys/firmware/devicetree/base/chosen/$n ]] && ok "/chosen/$n present (cbd reads it)" || fail "/chosen/$n missing: cbd needs the bootloader's board data"
+done
+for m in cpif shm_ipc pcie_gs201_cp phy_zuma_pcie f2fs gnss_spi gnssif; do
+  modinfo -n "$m" >/dev/null 2>&1 && ok "module $m available" || { [[ $m == gnss* ]] && warn "module $m missing (GNSS only)" || fail "module $m missing from $(uname -r)"; }
+done
+grep -qw binder /proc/filesystems && ok "binderfs" || fail "no binderfs (modem-svc needs it)"
+
+echo "== this boot: nothing of the modem loaded yet"
+for m in cpif shm_ipc pcie_gs201_cp; do
+  if [[ -d /sys/module/$m ]]; then
+    fail "$m is loaded already (autoload): install the blacklist and reboot before the first start"
+  else ok "$m not loaded"; fi
+done
+bl=$(modprobe -c 2>/dev/null | grep -cE '^blacklist (cpif|shm_ipc|pcie_gs201_cp)$')
+[[ $bl -ge 3 ]] && ok "cpif, shm_ipc, pcie_gs201_cp blacklisted" || fail "autoload blacklist missing ($bl of 3)"
+[[ -e /run/omamobile-modem/profile-started ]] && fail "the modem profile already started this boot" || ok "no modem start this boot"
+for f in /var/lib/omamobile/modem-bringup-started /var/lib/omamobile/modem-bringup-started.unclean-*; do
+  [[ -e $f ]] && warn "latch $f exists (read modem.log and that boot's journal first)"
+done
+[[ -r /sys/devices/platform/cpif/modem_state ]] && echo "      cpif modem_state: $(cat /sys/devices/platform/cpif/modem_state 2>/dev/null)"
+
+echo "== storage guard and NV partitions"
+part() { local f; f=$(grep -lx "PARTNAME=$1" /sys/class/block/*/uevent 2>/dev/null | head -1); [[ -n $f ]] && basename "$(dirname "$f")"; }
+for p in efs efs_backup modem_userdata persist modem_a modem_b devinfo; do
+  d=$(part "$p")
+  [[ -n $d ]] || { fail "no partition $p"; continue; }
+  [[ $(cat /sys/class/block/$d/ro) == 1 ]] && ok "$p ($d) read-only" || fail "$p ($d) WRITABLE"
+  grep -q "^/dev/$d " /proc/mounts && fail "$p ($d) mounted" || true
+done
+if [[ -x /usr/lib/linuxonpixel/ufs-guard ]]; then
+  /usr/lib/linuxonpixel/ufs-guard check >/dev/null && ok "every UFS disk and partition read-only" || fail "ufs-guard check: something on the UFS is writable or mounted"
+fi
+c=$(dmesg 2>/dev/null | grep -c ufshcd_err_handler)
+[[ $c == 0 ]] && ok "no UFS error-handler line this boot" || warn "$c UFS error-handler lines this boot (record the count before each step)"
+
+echo "== bootloader data for cbd"
+if [[ -r /proc/bootconfig ]] && grep -q '^androidboot\.cdt_hwid = ' /proc/bootconfig; then
+  ok "androidboot.cdt_hwid present in /proc/bootconfig (value not printed)"
+elif grep -qw 'androidboot.cdt_hwid=[^ ]*' /proc/cmdline; then
+  ok "androidboot.cdt_hwid present on /proc/cmdline (value not printed)"
+else fail "no androidboot.cdt_hwid in /proc/bootconfig or /proc/cmdline: the CP firmware hangs without it"; fi
+s=$(sed -n 's/^androidboot\.slot_suffix = "\(.*\)"$/\1/p' /proc/bootconfig 2>/dev/null)
+echo "      running slot: ${s:-unknown}"
+
+echo "== slot status (devinfo, read-only; layout of Google's DevInfo.h, as pixelinux's boot/slot-health reads it)"
+d=$(part devinfo)
+if [[ -n $d ]]; then
+  python3 -I - "/dev/$d" <<'PY' || warn "devinfo record not understood: read the slots in fastboot instead"
+import struct, sys
+with open(sys.argv[1], 'rb', buffering=0) as f:
+    data = f.read(64)
+magic, major, minor = struct.unpack_from('<4sHH', data)
+if magic != b'DEVI':
+    sys.exit(1)
+print(f'      devinfo record {major}.{minor}' + ('' if (major, minor) == (3, 15) else ' (not the 3.15 pixelinux read: values below unverified)'))
+for i, slot in enumerate('AB'):
+    tries, flags = data[0x30 + 4 * i], data[0x31 + 4 * i]
+    print(f'      slot {slot}: retries={tries} successful={bool(flags & 2)} active={bool(flags & 4)} unbootable={bool(flags & 1)}')
+PY
+else warn "no devinfo partition"; fi
+
+echo "== memory and clocks"
+for a in e8000000 ea400000 f6200000; do
+  l=$(grep -i "^ *$a-" /proc/iomem | head -1)
+  [[ -z $l ]] && { warn "no /proc/iomem line at 0x$a"; continue; }
+  [[ $l == *"System RAM"* ]] && fail "0x$a is System RAM: $l" || ok "0x$a reserved ($l)"
+done
+cf=/sys/kernel/debug/clk/zumapro_gpio_peric0/clk_flags
+if [[ -r $cf ]]; then
+  grep -q CLK_IS_CRITICAL "$cf" && ok "zumapro_gpio_peric0 CLK_IS_CRITICAL" || fail "zumapro_gpio_peric0 not critical (the 9a's GPIO-gate hang)"
+else warn "debugfs not mounted: can't read $cf (mount -t debugfs none /sys/kernel/debug, then re-run)"; fi
+grep -q performance /sys/module/pcie_aspm/parameters/policy 2>/dev/null && echo "      pcie_aspm: $(cat /sys/module/pcie_aspm/parameters/policy)"
+
+echo "== staged files"
+for f in $V/omamobile-vendor-chroot $V/omamobile-fp-shim.so $V/stubs/libcom.android.tethering.connectivity_native.so \
+         $V/omamobile-modem-cp $V/omamobile-modem-nv-overlay $V/modem/stop-witness-version $V/profiles/modem.conf \
+         $V/profiles/modem-svc.conf $V/modem/root/vendor/bin/cbd $V/modem-svc/root/vendor/bin/shared_modem_platform \
+         /usr/bin/omamobile-stallion-modem-up /usr/bin/omamobile-sitd /usr/share/omamobile/device-stallion/version; do
+  [[ -e $f ]] && ok "$f" || fail "missing $f"
+done
+grep -q 'CP4A.261205.008.B4' $V/modem/SOURCE 2>/dev/null && ok "vendor chroot from CP4A.261205.008.B4" || fail "vendor chroot SOURCE is not CP4A.261205.008.B4"
+[[ -s /etc/omamobile/modem-nv.sha256 ]] && [[ $(grep -cE '^[0-9a-f]{64}  (efs|efs_backup|modem_userdata|persist|modem_a|modem_b)\.img$' /etc/omamobile/modem-nv.sha256) == 6 ]] \
+  && ok "/etc/omamobile/modem-nv.sha256 has the six lines" || fail "/etc/omamobile/modem-nv.sha256 missing or not six lines"
+pp=/var/lib/omamobile-vendor/modem/props.conf
+if [[ -f $pp ]]; then
+  for k in ro.hardware=stallion ro.boot.hardware.platform=zumapro; do grep -qx "$k" "$pp" && ok "props $k" || fail "props: no $k"; done
+  grep -q '^ro\.boot\.cdt_hwid=.' "$pp" && ok "props ro.boot.cdt_hwid set (value not printed)" || fail "props: no ro.boot.cdt_hwid"
+else fail "no $pp (modem-props)"; fi
+[[ -e /etc/omamobile/modem-svc-enable ]] && ok "modem-svc switch on (owner's opt-in)" || warn "no /etc/omamobile/modem-svc-enable: shared_modem_platform won't run (the owner's choice)"
+[[ -e /etc/omamobile/modem-nv-overlay-enable ]] && fail "NV overlay is ON: keep it off for bring-up" || ok "NV overlay off"
+
+echo "== services and sleep"
+for u in ModemManager omamobile-mmd omamobile-sitd omamobile-stallion-modem omamobile-stallion-modem-boot; do
+  echo "      $u: $(systemctl is-active "$u" 2>/dev/null) / $(systemctl is-enabled "$u" 2>/dev/null)"
+done
+grep -q 'interface-name:rmnet' <<<"$(NetworkManager --print-config 2>/dev/null)" && ok "NetworkManager leaves rmnet* alone" || warn "NetworkManager config has no rmnet unmanaged line (or NM not installed)"
+echo "      mem_sleep: $(cat /sys/power/mem_sleep 2>/dev/null)"
+for b in /sys/class/power_supply/*; do
+  [[ -r $b/status ]] && echo "      ${b##*/}: $(cat $b/status 2>/dev/null) $(cat $b/capacity 2>/dev/null)%"
+done
+echo "      sound cards:"; sed 's/^/        /' /proc/asound/cards 2>/dev/null
+echo "== $fails FAIL, $warns WARN"
+((fails == 0))

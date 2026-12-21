@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Пересобирает ядро Pixel 10a после наших правок в дереве исходников (kernel-patches/),
+# с теми же переменными сборки, что у pixelinux: строка версии и vermagic модулей не меняются.
+set -euo pipefail
+here=$(cd "$(dirname -- "$0")/.." && pwd)
+exec docker run --rm --user "$(id -u):$(id -g)" -v "$here:$here" -w "$here" -e HOME="$here/build/home" \
+    linuxonpixel-kbuild bash -euc '
+k=build/cache/ubuntu-mobile/kernel
+export PATH="$PWD/$k/toolchain/clang-r596125/bin:$PATH"
+export KBUILD_BUILD_USER=pocket KBUILD_BUILD_HOST=linux KBUILD_BUILD_VERSION=1
+export KBUILD_BUILD_TIMESTAMP="2026-12-07 00:00:00 +0000" LOCALVERSION=-pocket-1d246ceddf89
+make -C $k/sources O=$PWD/$k/out-stallion ARCH=arm64 LLVM=1 -j${JOBS:-12} Image.gz modules 2>&1 | tail -6
+cat $k/out-stallion/include/config/kernel.release
+'

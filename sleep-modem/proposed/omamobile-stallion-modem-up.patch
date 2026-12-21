@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# Patch for /usr/bin/omamobile-stallion-modem-up (from omamobile-device-stallion 0.1.15).
+# Step 1B: make stallion's modem starter consult omamobile-modem-sleep-policy
+# instead of unconditionally holding omamobile-stallion-modem-nosleep.
+#
+# Safety:
+# - Default behaviour is UNCHANGED unless BOTH /usr/lib/omamobile-modem/suspend-runbook
+#   AND /etc/omamobile/modem-suspend-enable exist (or suspend-verified), AND
+#   /etc/omamobile/modem-suspend-disable does NOT exist, AND pcie_gs201_cp has #232.
+# - If omamobile-modem-sleep-policy is missing or fails, the inhibitor is KEPT.
+# Apply check:
+#   patch --dry-run --fuzz=0 -p1 -d / < sleep-modem/proposed/omamobile-stallion-modem-up.patch
+--- a/usr/bin/omamobile-stallion-modem-up
++++ b/usr/bin/omamobile-stallion-modem-up
+@@ -60,6 +60,7 @@
+ SYS=${OMAMOBILE_SYS:-/sys}
+ DT=${OMAMOBILE_DT:-/proc/device-tree}
+ LOG=${OMAMOBILE_MODEM_LOG:-/var/log/omamobile}
++SLEEP_POLICY=${OMAMOBILE_MODEM_SLEEP_POLICY:-/usr/lib/omamobile-vendor/omamobile-modem-sleep-policy}
+ # Google's modem service platform's image (tools/extract-vendor-chroot -p
+ # modem-svc -d stallion), started by its own unit before the CP boots. A
+ # closed daemon run as root, so opt-in, off by default, as on the 7 Pro:
+@@ -183,14 +184,17 @@
+   modinfo -n $m >/dev/null 2>&1 || { say "the running kernel has no $m module: the modem can't start"; exit 1; }
+ done
+ 
+-# No system suspend while the CP has been up this boot: suspend with the
+-# modem up isn't qualified on the 10a (on the 9a one never woke, 2026-10-27).
+-# Taken before the drivers load, kept until the reboot; systemctl suspend and
+-# logind's suspend then refuse.
+-systemctl is-active -q omamobile-stallion-modem-nosleep ||
+-  systemd-run -q --unit=omamobile-stallion-modem-nosleep \
+-    systemd-inhibit --what=sleep --who=omamobile-stallion-modem \
+-    --why="suspend with the modem up isn't qualified on the Pixel 10a" --mode=block sleep infinity
++# Hold the modem's sleep inhibitor unless omamobile-modem-sleep-policy
++# explicitly allows sleep on this device, owner opt-in and kernel (#232).
++# Any error or missing policy falls through to holding the inhibitor.
++if [[ -x $SLEEP_POLICY ]] && "$SLEEP_POLICY" check; then
++  say "sleep policy allows suspend with the modem up (no nosleep inhibitor)"
++else
++  systemctl is-active -q omamobile-stallion-modem-nosleep ||
++    systemd-run -q --unit=omamobile-stallion-modem-nosleep \
++      systemd-inhibit --what=sleep --who=omamobile-stallion-modem \
++      --why="suspend with the modem up isn't qualified on the Pixel 10a" --mode=block sleep infinity
++fi
+ 
+ mkdir -p "$(dirname "$LATCH")" "$LOG"
+ printf '%s boot %s\n' "$(date -Is)" "$(boot_id)" > "$LATCH"; sync "$LATCH" 2>/dev/null || sync

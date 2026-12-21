@@ -1,0 +1,84 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: read-only look at the phone before (and after) the Omarchy
+# install. Changes nothing. Run as root on the phone:  ./preflight
+# Prints facts the RUNBOOK's stop conditions refer to; "WARN" lines need a
+# decision before going on.
+set -uo pipefail
+warn() { printf 'WARN %s\n' "$*"; }
+hdr() { printf '\n== %s\n' "$*"; }
+
+hdr "system"
+uname -r
+df -h / | tail -1
+free -m | sed -n 2p
+cat /etc/os-release 2>/dev/null | sed -n 's/^\(ID\|PRETTY_NAME\)=/  \1=/p'
+avail=$(df -Pm / | awk 'NR==2{print $4}')
+(( avail > 4000 )) || warn "less than 4 GB free on / ($avail MB)"
+
+hdr "pacman"
+pacman-conf --repo-list | tr '\n' ' '; echo
+pacman-conf SigLevel
+pacman-conf NoExtract | wc -l | sed 's/^/  NoExtract entries: /'
+pacman -Qq | wc -l | sed 's/^/  installed packages: /'
+for p in mesa vulkan-panfrost libcamera aquamarine hyprland quickshell uwsm squeekboard plymouth zram-generator power-profiles-daemon kernel-modules-hook mkinitcpio libfprint fprintd neard chromium xdg-user-dirs; do
+  v=$(pacman -Q "$p" 2>/dev/null) && echo "  $v" || echo "  ($p not installed)"
+done
+pacman -Qkk >/dev/null 2>&1 || true
+
+hdr "graphics"
+for c in /sys/class/drm/card[0-9]; do
+  printf '  %s driver=%s\n' "${c##*/}" "$(basename "$(readlink "$c/device/driver" 2>/dev/null)")"
+done
+ls -l /dev/dri/by-path/ 2>/dev/null | sed 's/^/  /'
+ls /sys/class/drm | grep -- '-' | while read -r con; do printf '  %s %s\n' "$con" "$(cat /sys/class/drm/$con/status 2>/dev/null)"; done
+cat /etc/environment.d/*.conf 2>/dev/null | grep -v '^#' | sed 's/^/  env.d: /'
+
+hdr "SDDM"
+for f in /usr/lib/sddm/sddm.conf.d/*.conf /etc/sddm.conf.d/*.conf /etc/sddm.conf; do
+  [[ -f $f ]] && { echo "  -- $f"; grep -v '^#' "$f" | grep -v '^$' | sed 's/^/     /'; }
+done
+ls /usr/share/wayland-sessions /usr/local/share/wayland-sessions 2>/dev/null | sed 's/^/  /'
+
+hdr "users"
+id alarm
+id oma 2>/dev/null || echo "  (no oma yet)"
+loginctl show-user alarm -p Linger 2>/dev/null | sed 's/^/  /'
+grep -rh '^[^#].*wheel' /etc/sudoers /etc/sudoers.d 2>/dev/null | sed 's/^/  sudoers: /'
+ls -la /home/alarm/.config/systemd/user/*.wants 2>/dev/null | sed 's/^/  /' | head -30
+du -sh /home/alarm 2>/dev/null
+
+hdr "logind, sleep"
+systemd-analyze cat-config systemd/logind.conf 2>/dev/null | grep -E '^[^#].*=' | sed 's/^/  /'
+systemctl is-enabled sleep.target suspend.target hibernate.target 2>/dev/null | paste -sd' ' | sed 's/^/  sleep targets: /'
+cat /sys/power/mem_sleep 2>/dev/null | sed 's/^/  mem_sleep: /'
+
+hdr "network"
+nmcli -t -f NAME,TYPE,DEVICE con show --active 2>/dev/null | sed 's/^/  /'
+nmcli -t -f NAME,TYPE con show 2>/dev/null | grep -i wireless | cut -d: -f1 | while read -r c; do
+  perm=$(nmcli -g connection.permissions con show "$c" 2>/dev/null)
+  flags=$(nmcli -g 802-11-wireless-security.psk-flags con show "$c" 2>/dev/null)
+  echo "  wifi '$c' permissions='${perm}' psk-flags='${flags}'"
+  [[ -z $perm ]] || warn "Wi-Fi '$c' is limited to $perm: oma can't use it"
+  [[ ${flags:-0} == 0* ]] || warn "Wi-Fi '$c' keeps its password in alarm's wallet (psk-flags $flags): oma's session can't connect"
+done
+ufw status 2>/dev/null | head -3 | sed 's/^/  /'
+
+hdr "modem, audio (hand-placed stack)"
+for u in omamobile-mmd omamobile-sitd omamobile-modem omamobile-stallion-modem-boot omamobile-stallion-aoc pipewire; do
+  printf '  %-34s %s %s\n' "$u" "$(systemctl is-enabled "$u" 2>/dev/null)" "$(systemctl is-active "$u" 2>/dev/null)"
+done
+busctl --system list 2>/dev/null | grep -E 'ModemManager1|omamobile' | awk '{print "  dbus: "$1}'
+ls /run/omamobile-sit/state.json 2>/dev/null | sed 's/^/  /'
+
+hdr "fingerprint/Trusty (must be off)"
+for u in omamobile-fp omamobile-stallion-trusty fprintd storageproxyd; do
+  s=$(systemctl is-enabled "$u" 2>/dev/null) || s=absent
+  printf '  %-28s %s\n' "$u" "$s"
+  [[ $s == enabled ]] && warn "$u is enabled"
+done
+lsmod 2>/dev/null | grep -E '^(trusty|goodix|sg) ' | sed 's/^/  loaded: /'
+
+hdr "kernel modules trees"
+ls -1 /usr/lib/modules | sed 's/^/  /'
+cat /usr/lib/modules/.omamobile-pinned 2>/dev/null | sed 's/^/  pinned: /'

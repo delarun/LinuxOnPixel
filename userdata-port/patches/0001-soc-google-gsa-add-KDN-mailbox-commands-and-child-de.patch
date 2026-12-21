@@ -1,0 +1,414 @@
+From 505f4149d388385f348255f19edf81f34a08f119 Mon Sep 17 00:00:00 2001
+From: LinuxOnPixel Port <port@local>
+Date: Mon, 21 Dec 2026 15:44:04 +0400
+Subject: [PATCH 1/4] soc: google: gsa: add KDN mailbox commands and child
+ device support
+
+Add the Key Distribution Network (KDN) mailbox commands (set operating
+mode, derive raw secret, program/evict keyslot, restore keys) and a
+4 KiB coherent DMA bounce buffer to the Google GSA mailbox driver so
+ufs-exynos can use hardware-wrapped inline encryption keys.
+
+DMA-bearing KDN commands run under a GSA wakelock with the optional
+GSA S2MPU temporarily opened (CTRL0 = 0), matching the existing AoC
+image loader path on kernels without a pKVM hypervisor. The bounce
+buffer is zeroized after each KDN call.
+
+Also export gsa_send_cmd() and gsa_send_dma_cmd() and call
+devm_of_platform_populate() at the end of gsa_probe() so child drivers
+such as gsa-gsc (/dev/gsc0) can bind underneath the GSA node.
+
+Ported from Google's kernel/google-modules/soc/gs (branch
+android-gs-caimito-6.1-android16):
+- drivers/soc/google/gsa/gsa_core.c
+- drivers/soc/google/gsa/gsa_mbox.h
+- include/linux/gsa/gsa_kdn.h
+---
+ drivers/soc/google/gsa.c       | 276 ++++++++++++++++++++++++++++++++-
+ include/linux/soc/google/gsa.h |  35 +++++
+ 2 files changed, 310 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/soc/google/gsa.c b/drivers/soc/google/gsa.c
+index b491645..269effa 100644
+--- a/drivers/soc/google/gsa.c
++++ b/drivers/soc/google/gsa.c
+@@ -76,6 +76,10 @@
+ #define GSA_MB_CMD_RSP			BIT(31)
+ 
+ /* Commands (gsa_mbox.h, enum gsa_mbox_cmd) */
++#define GSA_MB_CMD_KDN_DERIVE_RAW_SECRET	72
++#define GSA_MB_CMD_KDN_PROGRAM_KEY		73
++#define GSA_MB_CMD_KDN_RESTORE_KEYS		74
++#define GSA_MB_CMD_KDN_SET_OP_MODE		75
+ #define GSA_MB_CMD_LOAD_AOC_FW_IMG	90
+ #define GSA_MB_CMD_AOC_CMD		91
+ #define GSA_MB_CMD_UNLOAD_AOC_FW_IMG	92
+@@ -83,6 +87,27 @@
+ #define GSA_MB_CMD_WAKELOCK_ACQUIRE	150
+ #define GSA_MB_CMD_WAKELOCK_RELEASE	151
+ 
++/* KDN mailbox argument layouts (gsa_mbox.h) */
++enum gsa_kdn_data_req_args {
++	KDN_DATA_BUF_ADDR_LO_IDX = 0,
++	KDN_DATA_BUF_ADDR_HI_IDX,
++	KDN_DATA_BUF_SIZE_IDX,
++	KDN_DATA_LEN_IDX,
++	KDN_OPTION_IDX,
++	KDN_REQ_ARGC,
++};
++
++enum gsa_kdn_data_rsp_args {
++	KDN_RSP_DATA_LEN_IDX = 0,
++	KDN_RSP_ARGC,
++};
++
++enum gsa_kdn_set_op_mode_args {
++	KDN_SET_OP_MODE_MODE_IDX = 0,
++	KDN_SET_OP_MODE_UFS_DESCR_IDX,
++	KDN_SET_OP_MODE_ARGC,
++};
++
+ /* Errors (gsa_mbox.c, enum gsa_mb_error) */
+ #define GSA_MB_OK			0
+ #define GSA_MB_ERR_INVALID_ARGS		1
+@@ -141,6 +166,10 @@ struct gsa {
+ 	spinlock_t irq_lock;		/* INTMR0 read-modify-write */
+ 	struct mutex cmd_lock;		/* one command in the shared registers */
+ 	struct mutex wake_lock;		/* wake_count, S2MPU */
++	struct mutex bb_lock;		/* KDN DMA bounce buffer */
++	void *bb_va;
++	dma_addr_t bb_da;
++	size_t bb_sz;
+ 	struct completion rsp;
+ 	struct dentry *debugfs;
+ 	unsigned int wake_count;
+@@ -343,6 +372,237 @@ static void gsa_s2mpu_restore(struct gsa *gsa, u32 ctrl0)
+ 		writel(ctrl0, gsa->s2mpu + S2MPU_CTRL0);
+ }
+ 
++/**
++ * gsa_send_cmd() - send a mailbox command without GSA DMA access
++ * @dev: the GSA device
++ * @cmd: mailbox command identifier
++ * @req_args: request arguments (may be NULL if @req_argc is 0)
++ * @req_argc: number of request arguments
++ * @rsp_args: buffer for response arguments (may be NULL if @rsp_max is 0)
++ * @rsp_max: capacity of @rsp_args in 32-bit words
++ *
++ * Return: number of response words copied on success, negative errno on error.
++ */
++int gsa_send_cmd(struct device *dev, u32 cmd,
++		 const u32 *req_args, u32 req_argc,
++		 u32 *rsp_args, u32 rsp_max)
++{
++	struct gsa *gsa;
++	u32 err;
++
++	if (!dev)
++		return -EINVAL;
++
++	gsa = dev_get_drvdata(dev);
++	if (!gsa)
++		return -ENODEV;
++
++	return gsa_cmd(gsa, cmd, req_args, req_argc, rsp_args, rsp_max, &err);
++}
++EXPORT_SYMBOL_GPL(gsa_send_cmd);
++
++/**
++ * gsa_send_dma_cmd() - send a mailbox command that performs GSA DMA
++ * @dev: the GSA device
++ * @cmd: mailbox command identifier
++ * @req_args: request arguments
++ * @req_argc: number of request arguments
++ * @rsp_args: buffer for response arguments
++ * @rsp_max: capacity of @rsp_args in 32-bit words
++ *
++ * Acquires a GSA wakelock and temporarily opens the optional GSA S2MPU so the
++ * GSA core can DMA to/from AP memory without a hypervisor, restoring S2MPU
++ * CTRL0 and releasing the wakelock before returning.
++ *
++ * Return: number of response words copied on success, negative errno on error.
++ */
++int gsa_send_dma_cmd(struct device *dev, u32 cmd,
++		     const u32 *req_args, u32 req_argc,
++		     u32 *rsp_args, u32 rsp_max)
++{
++	struct gsa *gsa;
++	u32 err, ctrl0;
++	int ret;
++
++	if (!dev)
++		return -EINVAL;
++
++	gsa = dev_get_drvdata(dev);
++	if (!gsa)
++		return -ENODEV;
++
++	mutex_lock(&gsa->wake_lock);
++	ret = gsa_wake_get(gsa);
++	if (ret)
++		goto out;
++
++	ctrl0 = gsa_s2mpu_open(gsa);
++	ret = gsa_cmd(gsa, cmd, req_args, req_argc, rsp_args, rsp_max, &err);
++	gsa_s2mpu_restore(gsa, ctrl0);
++	gsa_wake_put(gsa);
++out:
++	mutex_unlock(&gsa->wake_lock);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(gsa_send_dma_cmd);
++
++static int gsa_kdn_data_cmd(struct gsa *gsa, u32 cmd,
++			    void *dst_buf, size_t dst_buf_sz, u32 opts,
++			    const void *src_data, size_t src_data_len)
++{
++	u32 req[KDN_REQ_ARGC];
++	u32 rsp[KDN_RSP_ARGC];
++	size_t cb = 0;
++	int ret;
++
++	if (dst_buf_sz) {
++		if (!dst_buf || dst_buf_sz > gsa->bb_sz)
++			return -EINVAL;
++	}
++
++	if (src_data_len) {
++		if (!src_data || src_data_len > gsa->bb_sz)
++			return -EINVAL;
++	}
++
++	mutex_lock(&gsa->bb_lock);
++
++	if (src_data_len)
++		memcpy(gsa->bb_va, src_data, src_data_len);
++
++	req[KDN_DATA_BUF_ADDR_LO_IDX] = lower_32_bits(gsa->bb_da);
++	req[KDN_DATA_BUF_ADDR_HI_IDX] = upper_32_bits(gsa->bb_da);
++	req[KDN_DATA_BUF_SIZE_IDX] = max_t(u32, dst_buf_sz, src_data_len);
++	req[KDN_DATA_LEN_IDX] = (u32)src_data_len;
++	req[KDN_OPTION_IDX] = opts;
++
++	ret = gsa_send_dma_cmd(gsa->dev, cmd, req, ARRAY_SIZE(req),
++			       rsp, ARRAY_SIZE(rsp));
++	if (ret < 0)
++		goto out;
++
++	if (ret != KDN_RSP_ARGC) {
++		ret = -EIO;
++		goto out;
++	}
++
++	cb = rsp[KDN_RSP_DATA_LEN_IDX];
++	if (cb > dst_buf_sz) {
++		ret = -EIO;
++		goto out;
++	}
++
++	if (cb)
++		memcpy(dst_buf, gsa->bb_va, cb);
++
++	ret = cb;
++out:
++	memzero_explicit(gsa->bb_va, max_t(size_t, src_data_len, dst_buf_sz));
++	mutex_unlock(&gsa->bb_lock);
++	return ret;
++}
++
++/**
++ * gsa_kdn_set_operating_mode() - configure KDN operating mode and UFS descriptor
++ * @dev: the GSA device, from gsa_get_device()
++ * @mode: KDN operating mode (&enum gsa_kdn_op_mode)
++ * @descr: UFS descriptor format (&enum gsa_kdn_ufs_descr_type)
++ *
++ * Return: 0 on success, negative errno otherwise.
++ */
++int gsa_kdn_set_operating_mode(struct device *dev,
++			       enum gsa_kdn_op_mode mode,
++			       enum gsa_kdn_ufs_descr_type descr)
++{
++	u32 req[KDN_SET_OP_MODE_ARGC];
++	int ret;
++
++	if (mode > GSA_KDN_SW_KDF_MODE || descr > GSA_KDN_UFS_DESCR_TYPE_UTRD)
++		return -EINVAL;
++
++	req[KDN_SET_OP_MODE_MODE_IDX] = mode;
++	req[KDN_SET_OP_MODE_UFS_DESCR_IDX] = descr;
++
++	ret = gsa_send_cmd(dev, GSA_MB_CMD_KDN_SET_OP_MODE,
++			   req, ARRAY_SIZE(req), NULL, 0);
++	return ret < 0 ? ret : 0;
++}
++EXPORT_SYMBOL_GPL(gsa_kdn_set_operating_mode);
++
++/**
++ * gsa_kdn_derive_raw_secret() - derive a 32-byte software secret from an
++ *                               ephemerally-wrapped KDN key blob
++ * @dev: the GSA device
++ * @buf: output buffer for the derived secret
++ * @buf_sz: size of @buf in bytes
++ * @key_blob: ephemerally-wrapped key blob
++ * @key_blob_len: length of @key_blob in bytes
++ *
++ * Return: number of bytes written to @buf on success, negative errno on error.
++ */
++int gsa_kdn_derive_raw_secret(struct device *dev, void *buf, size_t buf_sz,
++			      const void *key_blob, size_t key_blob_len)
++{
++	struct gsa *gsa;
++
++	if (!dev || !buf || !buf_sz || !key_blob || !key_blob_len)
++		return -EINVAL;
++
++	gsa = dev_get_drvdata(dev);
++	if (!gsa)
++		return -ENODEV;
++
++	return gsa_kdn_data_cmd(gsa, GSA_MB_CMD_KDN_DERIVE_RAW_SECRET,
++				buf, buf_sz, 0, key_blob, key_blob_len);
++}
++EXPORT_SYMBOL_GPL(gsa_kdn_derive_raw_secret);
++
++/**
++ * gsa_kdn_program_key() - program or evict a KDN hardware keyslot
++ * @dev: the GSA device
++ * @slot: KDN keyslot index (0 .. GSA_KDN_SLOT_NUM - 1)
++ * @key_blob: ephemerally-wrapped key blob, or NULL to evict @slot
++ * @key_blob_len: length of @key_blob in bytes, or 0 to evict @slot
++ *
++ * Return: 0 on success, negative errno otherwise.
++ */
++int gsa_kdn_program_key(struct device *dev, u32 slot,
++			const void *key_blob, size_t key_blob_len)
++{
++	struct gsa *gsa;
++	int ret;
++
++	if (!dev || slot >= GSA_KDN_SLOT_NUM)
++		return -EINVAL;
++
++	if (!key_blob != !key_blob_len)
++		return -EINVAL;
++
++	gsa = dev_get_drvdata(dev);
++	if (!gsa)
++		return -ENODEV;
++
++	ret = gsa_kdn_data_cmd(gsa, GSA_MB_CMD_KDN_PROGRAM_KEY,
++			       NULL, 0, slot, key_blob, key_blob_len);
++	return ret < 0 ? ret : 0;
++}
++EXPORT_SYMBOL_GPL(gsa_kdn_program_key);
++
++/**
++ * gsa_kdn_restore_keys() - restore all programmed KDN keys after UFS reset
++ * @dev: the GSA device
++ *
++ * Return: 0 on success, negative errno otherwise.
++ */
++int gsa_kdn_restore_keys(struct device *dev)
++{
++	int ret;
++
++	ret = gsa_send_cmd(dev, GSA_MB_CMD_KDN_RESTORE_KEYS, NULL, 0, NULL, 0);
++	return ret < 0 ? ret : 0;
++}
++EXPORT_SYMBOL_GPL(gsa_kdn_restore_keys);
++
+ /**
+  * gsa_load_aoc_fw_image() - authenticate and load an AoC firmware image
+  * @dev: the GSA device, from gsa_get_device()
+@@ -783,6 +1043,7 @@ static int gsa_probe(struct platform_device *pdev)
+ 	spin_lock_init(&gsa->irq_lock);
+ 	mutex_init(&gsa->cmd_lock);
+ 	mutex_init(&gsa->wake_lock);
++	mutex_init(&gsa->bb_lock);
+ 	init_completion(&gsa->rsp);
+ #if IS_ENABLED(CONFIG_GOOGLE_GSA_TRUSTY)
+ 	gsa->tz.dev = dev;
+@@ -807,11 +1068,17 @@ static int gsa_probe(struct platform_device *pdev)
+ 	if (irq < 0)
+ 		return irq;
+ 
+-	/* Image headers for the GSA are kept below 4 GiB, to be safe */
++	/* Image headers and KDN bounce buffers for GSA are kept below 4 GiB */
+ 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
+ 	if (ret)
+ 		return ret;
+ 
++	gsa->bb_sz = PAGE_SIZE;
++	gsa->bb_va = dmam_alloc_coherent(dev, gsa->bb_sz, &gsa->bb_da,
++					 GFP_KERNEL);
++	if (!gsa->bb_va)
++		return -ENOMEM;
++
+ 	/* Known state: all 16 GSA -> AP interrupts masked, as Google does */
+ 	writel(0xffff, gsa->base + MBOX_INTMR0);
+ 
+@@ -835,6 +1102,13 @@ static int gsa_probe(struct platform_device *pdev)
+ 	/* Last: gsa_get_device() treats drvdata as "probed" */
+ 	platform_set_drvdata(pdev, gsa);
+ 
++	ret = devm_of_platform_populate(dev);
++	if (ret) {
++		platform_set_drvdata(pdev, NULL);
++		debugfs_remove_recursive(gsa->debugfs);
++		return dev_err_probe(dev, ret, "failed to populate child devices\n");
++	}
++
+ 	dev_info(dev, "mailbox ready, irq %d%s%s%s\n", irq,
+ 		 gsa->s2mpu ? ", S2MPU" : "",
+ 		 IS_ENABLED(CONFIG_GOOGLE_GSA_TRUSTY) ? ", Trusty" : "",
+diff --git a/include/linux/soc/google/gsa.h b/include/linux/soc/google/gsa.h
+index 5d23349..2175ad5 100644
+--- a/include/linux/soc/google/gsa.h
++++ b/include/linux/soc/google/gsa.h
+@@ -26,6 +26,24 @@ struct device;
+ /* The AoC image header the GSA authenticates is always 4 KiB */
+ #define GSA_AOC_HEADER_SIZE		4096
+ 
++/*
++ * GSA KDN (Key Distribution Network) interface for UFS inline encryption.
++ * There are 16 hardware keyslots; slot 15 is reserved for CMVP zero-key
++ * self-tests, leaving 15 usable slots (0..14).
++ */
++#define GSA_KDN_SLOT_NUM		15
++
++enum gsa_kdn_op_mode {
++	GSA_KDN_FMP_MODE	= 0,
++	GSA_KDN_HW_KDF_MODE	= 1,
++	GSA_KDN_SW_KDF_MODE	= 2,
++};
++
++enum gsa_kdn_ufs_descr_type {
++	GSA_KDN_UFS_DESCR_TYPE_PRDT	= 0,
++	GSA_KDN_UFS_DESCR_TYPE_UTRD	= 1,
++};
++
+ struct device *gsa_get_device(struct device *client);
+ void gsa_put_device(struct device *gsa);
+ 
+@@ -34,4 +52,21 @@ int gsa_load_aoc_fw_image(struct device *gsa, dma_addr_t header,
+ int gsa_send_aoc_cmd(struct device *gsa, u32 cmd);
+ int gsa_unload_aoc_fw_image(struct device *gsa);
+ 
++int gsa_kdn_set_operating_mode(struct device *gsa,
++			       enum gsa_kdn_op_mode mode,
++			       enum gsa_kdn_ufs_descr_type descr);
++int gsa_kdn_derive_raw_secret(struct device *gsa, void *buf, size_t buf_sz,
++			      const void *key_blob, size_t key_blob_len);
++int gsa_kdn_program_key(struct device *gsa, u32 slot,
++			const void *key_blob, size_t key_blob_len);
++int gsa_kdn_restore_keys(struct device *gsa);
++
++/* Mailbox transport for GSA child drivers (e.g. gsa-gsc) */
++int gsa_send_cmd(struct device *gsa, u32 cmd,
++		 const u32 *req_args, u32 req_argc,
++		 u32 *rsp_args, u32 rsp_max);
++int gsa_send_dma_cmd(struct device *gsa, u32 cmd,
++		     const u32 *req_args, u32 req_argc,
++		     u32 *rsp_args, u32 rsp_max);
++
+ #endif /* __LINUX_SOC_GOOGLE_GSA_H */

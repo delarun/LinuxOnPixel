@@ -1,0 +1,47 @@
+From: cpuidle prep <noreply@localhost>
+Subject: [PATCH] clocksource/drivers/exynos_mct: don't register as sched_clock on arm64
+
+On arm64 the arch timer already provides a 56-bit sched_clock read from a
+system register. On Tensor SoCs the MCT counts at the same 24.576 MHz, and
+sched_clock_register() replaces the current clock unless the new rate is
+lower, so describing the MCT (needed as the tick broadcast device for
+cpuidle states with local-timer-stop) would move sched_clock to a 32-bit
+MMIO read. Keep the registration for 32-bit ARM only, as the delay timer
+already is.
+
+Needed only together with cpuidle-full.dtso (the MCT node). Built-in
+driver (CONFIG_CLKSRC_EXYNOS_MCT=y): rebuild Image, modules unchanged.
+---
+--- a/drivers/clocksource/exynos_mct.c
++++ b/drivers/clocksource/exynos_mct.c
+@@ -219,12 +219,12 @@
+ 	.resume		= exynos4_frc_resume,
+ };
+ 
++#if defined(CONFIG_ARM)
+ static u64 notrace exynos4_read_sched_clock(void)
+ {
+ 	return exynos4_read_count_32();
+ }
+ 
+-#if defined(CONFIG_ARM)
+ static struct delay_timer exynos4_delay_timer;
+ 
+ static cycles_t exynos4_read_current_timer(void)
+@@ -255,7 +255,16 @@
+ 	if (clocksource_register_hz(&mct_frc, clk_rate))
+ 		panic("%s: can't register clocksource\n", mct_frc.name);
+ 
++#if defined(CONFIG_ARM)
++	/*
++	 * On arm64 the architected counter is the sched_clock: 56 bits or
++	 * more, read without MMIO. The MCT's 32-bit counter often runs at
++	 * the same rate (24.576 MHz on Tensor), and sched_clock_register()
++	 * replaces the current clock when the rate is not lower, so
++	 * registering here would move sched_clock to an MMIO read.
++	 */
+ 	sched_clock_register(exynos4_read_sched_clock, 32, clk_rate);
++#endif
+ 
+ 	return 0;
+ }

@@ -1,0 +1,14 @@
+--- build/cache/ubuntu-mobile/kernel/sources/drivers/gpu/drm/panel/panel-google-tg4c.c	2026-12-21 04:08:12.585430588 +0400
++++ build/panel/panel-google-tg4c.c	2026-12-21 14:54:34.581048568 +0400
+@@ -105,8 +105,9 @@
+ static const struct tg4c_desc staea_desc = {
+ 	.name = "STAEA",
+ 	.id1 = 0x40,
+-	.id3 = { 0x00 },
+-	.num_id3 = 1,
++	/* 0x80: the bootloader's google-staea.3580a040, seen on a retail Pixel 10a (G4H7L, MP1.0) */
++	.id3 = { 0x00, 0x80 },
++	.num_id3 = 2,
+ 	.max_brightness = 3826,
+ 	.default_brightness = 1870,
+ 	.lhbm_gammaset = { 3397, 2840, 2224 },

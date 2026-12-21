@@ -1,0 +1,114 @@
+Proposed change for packages/modem-sit (our fork of omamobile-modem-sit @84262924), not applied.
+Apply from packages/modem-sit:  patch -p1 < ../../audio/files/voice_audio-stallion.patch
+What: lib/voice_audio.py, VoiceAudio.tegu_enter() (the TAS2572 route used for
+google,tegu-aoc-snd-card and google,stallion-aoc-snd-card) first calls the new
+VoiceAudio.check_tas_profiles(), which reads "Top Speaker Profile Id" and
+"Bottom Speaker Profile Id" (amixer cget; tas2781 creates them only after the
+amplifier's RCA register profile has parsed) and raises AudioRefused with the
+missing file's name before any mixer write or PCM open. Without it a phone
+whose Top-/Bottom-tas2572RCA1.bin did not load sets the whole route, then
+fails at snd_pcm_open(hw:N,4) with -22 (tasdevice_startup), as on 2026-12-21.
+The route, the -20 dB TAS gain and its read-back stay as they are: stock's
+10a uses the same speakerphone route (vendor mixer_paths.xml
+"voice-call-downlink-0 -> speaker" = TDM_0_RX Mixer EP5,
+"microphones -> voice-call-uplink-0" = EP4 TX Mixer INTERNAL_MIC_TX).
+Tests: test/test_voice_audio.py fixture knows the two controls; a new test
+checks the refusal changes nothing and opens no PCM. test_voice_audio: 34 ok.
+
+--- a/lib/voice_audio.py	2026-12-21 04:05:55.174282038 +0400
++++ b/lib/voice_audio.py	2026-12-21 15:16:54.431699098 +0400
+@@ -18,7 +18,11 @@
+ [audio] card = auto in its defaults (paths.DEVICE_DEFAULTS). Tegu instead
+ uses its TAS2572 speakerphone path, muted until both amplifiers read back a
+ conservative gain after PCM start; the Pixel 10a (stallion), with the same
+-amplifiers and verb, takes the same route.
++amplifiers and verb, takes the same route (stock's 10a routes its
++speakerphone call the same way: TDM_0_RX Mixer EP5 and EP4 TX Mixer
++INTERNAL_MIC_TX in vendor/etc/audio/config/mixer_paths.xml). Both first
++check that tas2781 has loaded the amplifiers' register profiles: without
++them the speaker back end refuses to start and the call PCM fails with -22.
+ """
+ import ctypes as C
+ import os
+@@ -57,6 +61,12 @@
+ # index 180 is -20 dB. Use the index, not the control's misleading dB TLV.
+ TEGU_GAIN = '180'
+ TEGU_GAINS = ('Top Speaker Digital Volume', 'Bottom Speaker Digital Volume')
++# tas2781 adds "<prefix> Speaker Profile Id" only once the amplifier's
++# register profile (<prefix>-tas2572RCA1.bin, requested when the card binds)
++# has parsed; until then its DAI startup returns -EINVAL, so opening the
++# call's playback PCM fails with -22 (sound/soc/codecs/tas2781-i2c.c,
++# tasdevice_startup). Checked before anything changes.
++TAS2572_PROFILES = ('Top Speaker Profile Id', 'Bottom Speaker Profile Id')
+ TEGU_ROUTE = (
+     ('Incall Sink Mute', '1'),
+     ('TDM_0_RX Chan', 'Four'), ('TDM_0_RX Format', 'S32_LE'),
+@@ -268,9 +278,23 @@
+         finally:
+             self.alsa.snd_pcm_hw_params_free(params)
+ 
++    def check_tas_profiles(self):
++        """Refuse, changing nothing, unless both amplifiers' register
++        profiles are loaded (TAS2572_PROFILES). Reads only the driver's
++        cached profile index, no amplifier register."""
++        for name in TAS2572_PROFILES:
++            try:
++                self.mixer('cget', name)
++            except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
++                amp = name.split()[0]
++                raise AudioRefused(f'call audio refused: the {amp} amplifier has no register profile '
++                                   f'({amp}-tas2572RCA1.bin not loaded when the card bound; '
++                                   'its PCM would fail with -22)') from error
++
+     def tegu_enter(self):
+         if self.pcms:
+             return self
++        self.check_tas_profiles()
+         # Read everything before changing anything. Mute is first so its
+         # original value is restored last, after closing the voice PCMs.
+         names = [name for name, _ in TEGU_ROUTE] + list(TEGU_GAINS)
+--- a/test/test_voice_audio.py	2026-12-21 04:06:01.778924887 +0400
++++ b/test/test_voice_audio.py	2026-12-21 15:16:54.431788761 +0400
+@@ -270,8 +270,12 @@
+ 
+ class TeguAudioTests(unittest.TestCase):
+     def fixture(self, *, mismatch=None, unreadable=None, fail_params=False,
+-                fail_start=False, fail_close=False, fail_mixer=None, fail_mute=False):
++                fail_start=False, fail_close=False, fail_mixer=None, fail_mute=False,
++                no_profile=None):
+         controls = {name: '0' for name, _ in voice_audio.TEGU_ROUTE}
++        controls.update({name: '0' for name in voice_audio.TAS2572_PROFILES})
++        if no_profile:
++            del controls[no_profile]
+         controls.update({'BUILDIN MIC ID CAPTURE LIST': '0,1,-1,-1',
+                          'Top Speaker Digital Volume': '220',
+                          'Bottom Speaker Digital Volume': '210'})
+@@ -356,6 +360,8 @@
+         def mixer(action, name, value=None):
+             nonlocal failed
+             events.append((action, name, value))
++            if name not in controls:
++                raise RuntimeError('voice mixer operation failed: ' + name)  # amixer: no such control
+             if action == 'cget':
+                 if controls[name] == voice_audio.TEGU_GAIN:
+                     if name == unreadable:
+@@ -415,6 +421,19 @@
+                 self.assertEqual(len(audio.alsa.closed), audio.alsa.opened)
+                 self.assertFalse(audio.saved or audio.pcms)
+ 
++    def test_a_missing_amplifier_profile_refuses_before_changing_anything(self):
++        # The 10a's first call: no Top/Bottom-tas2572RCA1.bin, so the
++        # playback PCM would have failed with -22 after the route was set.
++        for name in voice_audio.TAS2572_PROFILES:
++            with self.subTest(control=name):
++                audio, events, controls, original = self.fixture(no_profile=name)
++                with self.assertRaisesRegex(voice_audio.AudioRefused, 'tas2572RCA1.bin'):
++                    audio.__enter__()
++                self.assertEqual(audio.alsa.opened, 0)
++                self.assertEqual([e for e in events if e[0] != 'cget'], [])
++                self.assertEqual(controls, original)
++                self.assertFalse(audio.saved or audio.pcms)
++
+     def test_unconfirmed_sink_mute_refuses_before_opening_pcms(self):
+         audio, _, controls, original = self.fixture(fail_mute=True)
+         with self.assertRaisesRegex(voice_audio.AudioRefused, 'sink mute'):

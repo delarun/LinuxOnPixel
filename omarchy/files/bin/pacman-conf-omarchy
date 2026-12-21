@@ -1,0 +1,76 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: add (or take out) the two Omarchy repositories and the
+# NoExtract list in /etc/pacman.conf. Idempotent.
+#
+# Resulting order (why: RUNBOOK.md "Порядок репозиториев"):
+#   [options]  ... + Include = /etc/pacman.d/linuxonpixel-omarchy-noextract.conf
+#   [omamobile]  Include = /etc/pacman.d/omamobile-mirrorlist   <- first: its pins win
+#   [core] [extra] [alarm] [aur]                                 <- Arch Linux ARM, unchanged
+#   [omarchy]    Server = https://pkgs.omarchy.org/stable/$arch  <- last: only what ALARM lacks
+# Upstream Omamobile puts [omarchy] before Arch Linux ARM. We don't: there
+# [omarchy] would shadow Arch Linux ARM's alsa-ucm-conf, aquamarine, firefox,
+# btop, wlroots0.20... for the whole system (Plasma included).
+# SigLevel comes from [options] (stock: Required DatabaseOptional); the
+# [omarchy] index is unsigned upstream, its packages are signed.
+#
+#   pacman-conf-omarchy add      (keeps the first original as /etc/pacman.conf.pre-omarchy)
+#   pacman-conf-omarchy remove   (takes the three additions out again)
+#   pacman-conf-omarchy show     (prints the repository order)
+set -euo pipefail
+conf=${PACMAN_CONF:-/etc/pacman.conf}
+noextract=/etc/pacman.d/linuxonpixel-omarchy-noextract.conf
+mirrorlist=/etc/pacman.d/omamobile-mirrorlist
+marker='# linuxonpixel-omarchy'
+
+show() { grep -n -E '^\[|^Include = /etc/pacman.d/linuxonpixel' "$conf"; }
+
+case ${1:-} in
+  show) show; exit 0 ;;
+  add)
+    [[ -f $noextract && -f $mirrorlist ]] || { echo "missing $noextract or $mirrorlist (install the stage tree first)" >&2; exit 1; }
+    [[ -e $conf.pre-omarchy ]] || cp -a -- "$conf" "$conf.pre-omarchy"
+    grep -q '^\[core\]' "$conf" || { echo "no [core] in $conf" >&2; exit 1; }
+    tmp=$(mktemp "$conf.XXXXXX")
+    awk -v ne="$noextract" -v ml="$mirrorlist" -v mk="$marker" '
+      BEGIN { have_ne = 0; have_om = 0; have_oa = 0 }
+      { lines[NR] = $0
+        if ($0 == "Include = " ne) have_ne = 1
+        if ($0 == "[omamobile]") have_om = 1
+        if ($0 == "[omarchy]") have_oa = 1 }
+      END {
+        for (i = 1; i <= NR; i++) {
+          if (lines[i] == "[core]" && !have_om) {
+            print mk; print "[omamobile]"; print "Include = " ml; print ""
+            have_om = 1
+          }
+          print lines[i]
+          if (lines[i] == "[options]" && !have_ne) {
+            print mk; print "Include = " ne
+            have_ne = 1
+          }
+        }
+        if (!have_oa) {
+          print ""; print mk; print "[omarchy]"; print "Server = https://pkgs.omarchy.org/stable/$arch"
+        }
+      }' "$conf" > "$tmp"
+    chmod 644 "$tmp" && mv -f -- "$tmp" "$conf"
+    show
+    ;;
+  remove)
+    tmp=$(mktemp "$conf.XXXXXX")
+    # drop each marker line and the block it opens (up to the next blank line or section)
+    awk -v mk="$marker" '
+      $0 == mk { skip = 1; next }
+      skip && ($0 == "" ) { skip = 0; next }
+      skip && /^\[/ && $0 != "[omamobile]" && $0 != "[omarchy]" { skip = 0 }
+      skip && ($0 ~ /^Include = \/etc\/pacman.d\/linuxonpixel-omarchy-noextract.conf$/) { skip = 0; next }
+      skip { next }
+      { out[++n] = $0 }
+      END { while (n > 0 && out[n] == "") n--; for (i = 1; i <= n; i++) print out[i] }' "$conf" > "$tmp"
+    chmod 644 "$tmp" && mv -f -- "$tmp" "$conf"
+    rm -f /var/lib/pacman/sync/omamobile.db* /var/lib/pacman/sync/omarchy.db*
+    show
+    ;;
+  *) echo "usage: pacman-conf-omarchy add|remove|show" >&2; exit 2 ;;
+esac

@@ -1,0 +1,20 @@
+# LinuxOnPixel storage guard, Arch side. The root is on the PC (NBD over USB),
+# so nothing on the phone's UFS is ours to write: every UFS disk and
+# partition is set read-only whenever the kernel adds or changes one (a UFS
+# error handler that re-adds a LUN, a rescan), and udisks keeps away. The
+# initramfs guard (modem/RUNBOOK.md, "Storage guard") covers the boot; this
+# keeps it after switch_root, where the initramfs's loop no longer runs.
+# Allow-list: none. To let one partition stay writable it would need its
+# whole disk writable too; don't, without the owner's say-so.
+ACTION=="remove", GOTO="linuxonpixel_ufs_end"
+SUBSYSTEM!="block", GOTO="linuxonpixel_ufs_end"
+KERNEL!="sd[a-z]*", GOTO="linuxonpixel_ufs_end"
+DEVPATH!="*/13200000.ufs/*", GOTO="linuxonpixel_ufs_end"
+# Корень Linux лежит в области DSU внутри userdata (отображение /dev/mapper/linuxroot поверх sda34):
+# раздел userdata и сам диск sda должны остаться записываемыми, иначе корень станет «только чтение».
+# Начальная система (usbroot/init) сама закрывает их, когда корень берётся с сетевого диска.
+ENV{PARTNAME}=="userdata", GOTO="linuxonpixel_ufs_end"
+KERNEL=="sda", GOTO="linuxonpixel_ufs_end"
+ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"
+RUN+="/usr/bin/blockdev --setro $devnode"
+LABEL="linuxonpixel_ufs_end"

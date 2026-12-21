@@ -1,0 +1,21 @@
+#!/bin/bash
+# LinuxOnPixel: read-only check of the six modem NV partitions against the
+# owner's backup checksums (the port's tools/nv-backup --check, AGENTS.md
+# section 1), on the phone. Reads each partition whole (about 1 GB in all)
+# and prints SAME or DIFFERENT per partition; prints no hash.
+#   nv-check [SUMS]      SUMS: default /etc/omamobile/modem-nv.sha256
+set -uo pipefail
+sums=${1:-/etc/omamobile/modem-nv.sha256}
+[[ $EUID -eq 0 ]] || { echo "run as root"; exit 2; }
+[[ -s $sums ]] || { echo "no $sums"; exit 2; }
+bad=0
+for p in efs efs_backup modem_userdata persist modem_a modem_b; do
+  f=$(grep -lx "PARTNAME=$p" /sys/class/block/*/uevent 2>/dev/null | head -1)
+  [[ -n $f ]] || { echo "$p: NO PARTITION"; bad=1; continue; }
+  d=$(basename "$(dirname "$f")")
+  want=$(awk -v f="$p.img" '$2 == f || $2 == "*" f { print $1 }' "$sums")
+  [[ -n $want ]] || { echo "$p: no line in $sums"; bad=1; continue; }
+  got=$(sha256sum < "/dev/$d" | cut -d' ' -f1)
+  if [[ $got == "$want" ]]; then echo "$p ($d): SAME"; else echo "$p ($d): DIFFERENT"; bad=1; fi
+done
+exit "$bad"

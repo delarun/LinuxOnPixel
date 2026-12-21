@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Выполняет команду в оболочке телефона через USB-консоль (/dev/ttyACM0) и печатает ответ.
+Использование: tools/pixel-serial 'команда' [секунд ожидания]"""
+import os, sys, termios, time, select
+dev = os.environ.get("PIXEL_TTY", "/dev/ttyACM0")
+cmd = sys.argv[1]
+wait = float(sys.argv[2]) if len(sys.argv) > 2 else 4
+fd = os.open(dev, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+a = termios.tcgetattr(fd)
+a[0] = 0; a[1] = 0; a[3] = 0
+a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+termios.tcsetattr(fd, termios.TCSANOW, a)
+mark = "__END_%d__" % os.getpid()
+os.write(fd, ("\n" + cmd + "; echo " + mark[:5] + "'" + mark[5:] + "'\n").encode())
+buf = b""; end = time.time() + wait
+while time.time() < end:
+    r, _, _ = select.select([fd], [], [], 0.2)
+    if r:
+        try: buf += os.read(fd, 65536)
+        except BlockingIOError: pass
+        if mark.encode() in buf: break
+out = buf.decode(errors="replace").replace("\r", "")
+sys.stdout.write(out.split(mark)[0])

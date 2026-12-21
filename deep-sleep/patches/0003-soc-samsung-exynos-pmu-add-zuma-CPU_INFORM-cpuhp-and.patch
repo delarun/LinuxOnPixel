@@ -1,0 +1,181 @@
+From: LinuxOnPixel Deep-Sleep Project <noreply@local>
+Date: Mon, 21 Dec 2026 18:22:00 +0400
+Subject: [PATCH 3/4] soc: samsung: exynos-pmu: add opt-in zuma CPU_INFORM
+ cpuhp and cpuidle hints
+
+Stage 1B of deep-sleep/REPORT.md.
+
+In Google's GPL-2.0-only flexpmu_cal_cpu_zuma.h (android-gs-tegu-6.1-android16),
+per-core on/off sequences (core00_on/off .. core20_on/off) are completely empty:
+unlike gs101/gs201, zuma/zumapro does NOT touch pmu-intr-gen per CPU during
+C2 idle or CPU hotplug, only writing CPU_INFORM(cpu) (0x0860 + 4 * cpu) =
+CPU_INFORM_C2 (1) on offline/idle-enter and 0 on online/idle-exit.
+
+Add a hint-only cpuhp/cpuidle path (pmu_cpuhp_hint_only) in exynos-pmu.c and
+enable it on zuma_pmu_data, gated by the runtime module parameter
+exynos_pmu.zuma_cpu_hint (default: false / 0) so booting this kernel changes
+nothing until explicitly enabled via sysfs
+(/sys/module/exynos_pmu/parameters/zuma_cpu_hint) or kernel cmdline.
+
+Also preserve sys_insuspend protection so CPU_INFORM_SLEEP (4) written by
+zumapro-sys-sleep during PM_SUSPEND_MEM is never overwritten by a stray
+CPU_PM_ENTER/EXIT callback, while still allowing hints during s2idle.
+
+Requires Patch 0001 (CPU_INFORM 0x0860..0x0880 in zuma_pmu_registers[]).
+
+Signed-off-by: LinuxOnPixel Deep-Sleep Project <noreply@local>
+---
+
+diff --git a/drivers/soc/samsung/exynos-pmu.h b/drivers/soc/samsung/exynos-pmu.h
+--- a/drivers/soc/samsung/exynos-pmu.h
++++ b/drivers/soc/samsung/exynos-pmu.h
+@@ -52,6 +52,7 @@
+ 	const struct exynos_pmu_conf *pmu_config_extra;
+ 	bool pmu_secure;
+ 	bool pmu_cpuhp;
++	bool pmu_cpuhp_hint_only;
+ 
+ 	void (*pmu_init)(void);
+ 	/* run at probe with the PMU's regmap, before CPU hotplug and idle */
+diff --git a/drivers/soc/samsung/gs101-pmu.c b/drivers/soc/samsung/gs101-pmu.c
+--- a/drivers/soc/samsung/gs101-pmu.c
++++ b/drivers/soc/samsung/gs101-pmu.c
+@@ -410,6 +410,7 @@
+  */
+ const struct exynos_pmu_data zuma_pmu_data = {
+ 	.pmu_secure = true,
++	.pmu_cpuhp_hint_only = true,
+ 	.pmu_regmap_init = zuma_pmu_regmap_init,
+ 	.rd_table = &zuma_pmu_rd_table,
+ 	.wr_table = &zuma_pmu_wr_table,
+diff --git a/drivers/soc/samsung/exynos-pmu.c b/drivers/soc/samsung/exynos-pmu.c
+--- a/drivers/soc/samsung/exynos-pmu.c
++++ b/drivers/soc/samsung/exynos-pmu.c
+@@ -16,6 +16,7 @@
+ #include <linux/of_platform.h>
+ #include <linux/platform_device.h>
+ #include <linux/delay.h>
++#include <linux/moduleparam.h>
+ #include <linux/reboot.h>
+ #include <linux/suspend.h>
+ #include <linux/regmap.h>
+@@ -230,6 +231,13 @@
+  */
+ #define CPU_INFORM_CLEAR	0
+ #define CPU_INFORM_C2		1
++#define ZUMA_CPU_INFORM_OFF(c)	(0x0860U + (c) * 4U)
++#define ZUMA_MAX_CPU_INFORM	9U
++
++static bool zuma_cpu_hint;
++module_param(zuma_cpu_hint, bool, 0644);
++MODULE_PARM_DESC(zuma_cpu_hint,
++		 "Enable per-CPU CPU_INFORM C2/hotplug hints on zuma/zumapro (default: false)");
+ 
+ /*
+  * __gs101_cpu_pmu_ prefix functions are common code shared by CPU PM notifiers
+@@ -411,6 +419,91 @@
+ 	.notifier_call = exynos_cpupm_reboot_notifier,
+ };
+ 
++static int zuma_cpu_pm_notify_callback(struct notifier_block *self,
++				       unsigned long action, void *v)
++{
++	unsigned int cpu;
++
++	if (!READ_ONCE(zuma_cpu_hint))
++		return NOTIFY_OK;
++
++	raw_spin_lock(&pmu_context->cpupm_lock);
++	cpu = smp_processor_id();
++
++	if (cpu >= ZUMA_MAX_CPU_INFORM || pmu_context->sys_inreboot ||
++	    pmu_context->sys_insuspend) {
++		raw_spin_unlock(&pmu_context->cpupm_lock);
++		return NOTIFY_OK;
++	}
++
++	switch (action) {
++	case CPU_PM_ENTER:
++		if (test_bit(cpu, pmu_context->in_cpuhp)) {
++			raw_spin_unlock(&pmu_context->cpupm_lock);
++			return NOTIFY_BAD;
++		}
++		regmap_write(pmu_context->pmureg, ZUMA_CPU_INFORM_OFF(cpu),
++			     CPU_INFORM_C2);
++		break;
++	case CPU_PM_EXIT:
++		regmap_write(pmu_context->pmureg, ZUMA_CPU_INFORM_OFF(cpu),
++			     CPU_INFORM_CLEAR);
++		break;
++	}
++
++	raw_spin_unlock(&pmu_context->cpupm_lock);
++	return NOTIFY_OK;
++}
++
++static struct notifier_block zuma_cpu_pm_notifier = {
++	.notifier_call = zuma_cpu_pm_notify_callback,
++	.priority = INT_MAX,
++};
++
++static int zuma_cpuhp_pmu_online(unsigned int cpu)
++{
++	unsigned long flags;
++
++	raw_spin_lock_irqsave(&pmu_context->cpupm_lock, flags);
++	if (READ_ONCE(zuma_cpu_hint) && cpu < ZUMA_MAX_CPU_INFORM)
++		regmap_write(pmu_context->pmureg, ZUMA_CPU_INFORM_OFF(cpu),
++			     CPU_INFORM_CLEAR);
++	clear_bit(cpu, pmu_context->in_cpuhp);
++	raw_spin_unlock_irqrestore(&pmu_context->cpupm_lock, flags);
++	return 0;
++}
++
++static int zuma_cpuhp_pmu_offline(unsigned int cpu)
++{
++	unsigned long flags;
++
++	raw_spin_lock_irqsave(&pmu_context->cpupm_lock, flags);
++	set_bit(cpu, pmu_context->in_cpuhp);
++	if (READ_ONCE(zuma_cpu_hint) && cpu < ZUMA_MAX_CPU_INFORM &&
++	    !pmu_context->sys_insuspend)
++		regmap_write(pmu_context->pmureg, ZUMA_CPU_INFORM_OFF(cpu),
++			     CPU_INFORM_C2);
++	raw_spin_unlock_irqrestore(&pmu_context->cpupm_lock, flags);
++	return 0;
++}
++
++static int setup_zuma_cpu_hint(struct device *dev)
++{
++	pmu_context->in_cpuhp = devm_bitmap_zalloc(dev, num_possible_cpus(),
++						   GFP_KERNEL);
++	if (!pmu_context->in_cpuhp)
++		return -ENOMEM;
++
++	cpuhp_setup_state(CPUHP_BP_PREPARE_DYN, "soc/exynos-pmu:zuma-prepare",
++			  zuma_cpuhp_pmu_online, NULL);
++	cpuhp_setup_state(CPUHP_AP_ONLINE_DYN, "soc/exynos-pmu:zuma-online",
++			  NULL, zuma_cpuhp_pmu_offline);
++
++	cpu_pm_register_notifier(&zuma_cpu_pm_notifier);
++	register_reboot_notifier(&exynos_cpupm_reboot_nb);
++	return 0;
++}
++
+ static int setup_cpuhp_and_cpuidle(struct device *dev)
+ {
+ 	struct device_node *intr_gen_node __free(device_node) =
+@@ -540,6 +633,11 @@
+ 		ret = setup_cpuhp_and_cpuidle(dev);
+ 		if (ret)
+ 			return ret;
++	} else if (pmu_context->pmu_data &&
++		   pmu_context->pmu_data->pmu_cpuhp_hint_only) {
++		ret = setup_zuma_cpu_hint(dev);
++		if (ret)
++			return ret;
+ 	}
+ 
+ 	if (pmu_context->pmu_data && pmu_context->pmu_data->pmu_init)
+-- 
+2.47.0

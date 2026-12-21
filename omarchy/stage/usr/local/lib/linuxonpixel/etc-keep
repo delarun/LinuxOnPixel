@@ -1,0 +1,60 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: keep the system's own copies of the /etc files that
+# omarchy-settings overwrites from its install scriptlet on every install and
+# upgrade (_etc_overrides_apply: "intentionally destructive"). NoExtract can't
+# stop a scriptlet, so we save the originals once and put them back after
+# each omarchy-settings transaction (zz-linuxonpixel-etc-keep.hook).
+#   /etc/os-release            -> ID=omarchy would rename the system
+#   /etc/nsswitch.conf         -> mdns_minimal etc. for every program
+#   /etc/security/faillock.conf -> deny = 10 for every login
+# Left alone: /etc/plymouth/plymouthd.conf (plymouth comes with Omarchy) and
+# /etc/skel/.bashrc (only new users, that is oma, read it).
+#   etc-keep save      copy the current files to /var/lib/linuxonpixel/etc-keep
+#                      (only files not saved yet: the first save is the original)
+#   etc-keep restore   put the saved copies back (what the hook runs)
+#   etc-keep status    show differences
+set -euo pipefail
+store=/var/lib/linuxonpixel/etc-keep
+files=(/etc/os-release /etc/nsswitch.conf /etc/security/faillock.conf)
+
+case ${1:-} in
+  save)
+    install -d -m 700 "$store"
+    for f in "${files[@]}"; do
+      key=$store/${f//\//_}
+      if [[ -e $key || -L $key ]]; then
+        echo "etc-keep: $f already saved, kept the earlier copy"
+        continue
+      fi
+      # os-release is a symlink to ../usr/lib/os-release on Arch: keep it as a link
+      cp -a -- "$f" "$key"
+      echo "etc-keep: saved $f"
+    done
+    ;;
+  restore)
+    [[ -d $store ]] || { echo "etc-keep: nothing saved, nothing restored"; exit 0; }
+    for f in "${files[@]}"; do
+      key=$store/${f//\//_}
+      [[ -e $key || -L $key ]] || continue
+      if [[ -L $key ]]; then
+        [[ -L $f && $(readlink "$f") == "$(readlink "$key")" ]] && continue
+        rm -f -- "$f"; cp -a -- "$key" "$f"
+      else
+        cmp -s -- "$key" "$f" && continue
+        cp -a -- "$key" "$f"
+      fi
+      echo "etc-keep: restored $f"
+    done
+    ;;
+  status)
+    for f in "${files[@]}"; do
+      key=$store/${f//\//_}
+      if [[ ! -e $key && ! -L $key ]]; then echo "not saved: $f"
+      elif [[ -L $key ]]; then [[ -L $f && $(readlink "$f") == "$(readlink "$key")" ]] && echo "same: $f" || echo "DIFFERS: $f"
+      else cmp -s -- "$key" "$f" && echo "same: $f" || echo "DIFFERS: $f"
+      fi
+    done
+    ;;
+  *) echo "usage: etc-keep save|restore|status" >&2; exit 2 ;;
+esac

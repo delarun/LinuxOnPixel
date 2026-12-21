@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Собирает пять загрузочных образов слота B скриптом pixelinux из нашего ядра и проверяет их в QEMU.
+# kbuild/build-boot [--ubuntu-compact]; без параметра — диагностический образ (busybox в оперативке).
+# Сверку ядра с хешами сборки pixelinux убираем: наше ядро собрано в другой среде и побайтно отличается.
+set -euo pipefail
+here=$(cd "$(dirname -- "$0")/.." && pwd)
+px=$here/build/px
+cache=$here/build/cache
+rec=$cache/ubuntu-mobile/recovery/CP3A.261005.005
+docker build -q -t linuxonpixel-kbuild "$here/kbuild" >/dev/null
+rm -rf "$px" && mkdir -p "$px/scripts" "$rec"
+ln -s "$here/upstream/pixelinux/devices" "$px/devices"
+for f in "$here"/upstream/pixelinux/scripts/*; do ln -s "$f" "$px/scripts/"; done
+rm "$px/scripts/build-stallion-boot"
+grep -v 'build-20261207.sha256' "$here/upstream/pixelinux/scripts/build-stallion-boot" >"$px/scripts/build-stallion-boot"
+chmod +x "$px/scripts/build-stallion-boot"
+ln -sf "$here/factory/stallion-cp3a.261005.005-factory-d1d25502.zip" "$rec/"
+exec docker run --rm --user "$(id -u):$(id -g)" -v "$here:$here" -w "$px" \
+    -e HOME="$here/build/home" -e XDG_CACHE_HOME="$cache" \
+    linuxonpixel-kbuild scripts/build-stallion-boot "$@"

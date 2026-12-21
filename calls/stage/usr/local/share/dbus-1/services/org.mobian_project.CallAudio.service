@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.mobian_project.CallAudio
+Exec=/usr/bin/linuxonpixel-callaudio
+SystemdService=linuxonpixel-callaudio.service

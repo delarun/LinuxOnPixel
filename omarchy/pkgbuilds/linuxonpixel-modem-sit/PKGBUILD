@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel, SKELETON (not built yet): our fork of omamobile-modem-sit as a
+# package of its own name, so it never fights the project's package:
+#   provides  omamobile-modem-sit=<ver>  -> omamobile-mmd's 'omamobile-modem-sit>=0.3.0'
+#             and device-stallion's conflict 'omamobile-modem-sit<0.3.51' are met
+#   conflicts omamobile-modem-sit        -> the two never sit side by side
+#   replaces  omamobile-modem-sit        -> pacman -Syu swaps theirs for ours once,
+#             whatever the repository order; nothing pulls theirs back later
+# Source: ../../../packages/modem-sit (upstream 84262924 + CS calls/SMS/USSD,
+# radio_power = sit, allowed network types, follow_screen). The files and
+# paths are the same as upstream's, so the hand-placed copies listed in
+# modem/stage-manifest.tsv (tree "stage", origin packages/modem-sit) must be
+# deleted in the same step as the install (pacman would stop on "exists in
+# filesystem"; never --overwrite '*'): RUNBOOK §7.4.
+# No compiler: Python and shell only. Build on the PC without emulation:
+#   cp ../../../packages/modem-sit/omamobile-modem-sit.install .
+#   CARCH=aarch64 makepkg --nodeps --nocheck --sign --key <linuxonpixel key>
+# (the tests run natively first: ../../../packages/modem-sit/test/all)
+pkgname=linuxonpixel-modem-sit
+_src="$startdir/../../../packages/modem-sit"
+pkgver=$(cat "$_src/version")
+pkgrel=1
+pkgdesc="LinuxOnPixel fork of omamobile-modem-sit for the Pixel 10a: CS voice calls, SMS and USSD over 2G/3G"
+arch=(aarch64)
+url="https://github.com/omamobile/omamobile"
+license=(MIT)
+depends=(python iproute2 iputils systemd alsa-lib alsa-utils 'omamobile-modem>=0.1.11' omamobile-sitd-policy
+         mobile-broadband-provider-info polkit)
+optdepends=('lpac: eSIM profiles with omamobile-esim')
+provides=("omamobile-modem-sit=$pkgver")
+conflicts=(omamobile-modem-sit)
+replaces=(omamobile-modem-sit)
+backup=(etc/omamobile/modem-sit.conf)
+install=omamobile-modem-sit.install
+
+package() {
+  "$_src/install" "$pkgdir"
+}

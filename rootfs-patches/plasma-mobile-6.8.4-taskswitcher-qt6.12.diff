@@ -1,0 +1,44 @@
+--- /root/TaskList.qml.orig	2026-12-21 13:34:12.642697894 +0000
++++ /usr/share/kwin/effects/mobiletaskswitcher/contents/ui/TaskList.qml	2026-12-21 13:34:49.729316241 +0000
+@@ -103,7 +103,7 @@
+     }
+ 
+     // dynamic task offset animation duration based off of the touch position and task scale
+-    function dynamicDuration(left = true): int {
++    function dynamicDuration(left = true) {
+         // if the close animation is running, use the standard long duration time for consistency
+         let duration = Kirigami.Units.longDuration * 1.75
+         if (!taskSwitcherHelpers.closeAnim.running && taskSwitcherHelpers.notHomeScreenState && taskSwitcherHelpers.gestureState != TaskSwitcherHelpers.GestureStates.HorizontalSwipe && !taskSwitcherHelpers.isInTaskScrubMode) {
+@@ -126,7 +126,11 @@
+     property bool setOffsetDurationImmediately: true
+ 
+     // set the task offset value with an animation unless specified otherwise
+-    function setTaskOffsetValue(value: int, immediately = false, taskEasing = ((taskSwitcherHelpers.notHomeScreenState || (value != 0)) && (baseTaskOffset != taskSwitcherHelpers.taskOffsetValue)) ? Easing.InOutQuart : Easing.OutQuart): void {
++    function setTaskOffsetValue(value, immediately = false, taskEasing = undefined) {
++        // Qt 6.12 refuses a ternary in a default parameter; the same default, computed here.
++        if (taskEasing === undefined) {
++            taskEasing = ((taskSwitcherHelpers.notHomeScreenState || (value != 0)) && (baseTaskOffset != taskSwitcherHelpers.taskOffsetValue)) ? Easing.InOutQuart : Easing.OutQuart;
++        }
+         if (baseTaskOffset == value && immediately) {
+             baseTaskOffset = value + 1;
+         }
+--- /root/TaskSwitcherHelpers.qml.orig	2026-12-21 13:34:29.499162876 +0000
++++ /usr/share/kwin/effects/mobiletaskswitcher/contents/ui/TaskSwitcherHelpers.qml	2026-12-21 13:34:29.534910761 +0000
+@@ -232,7 +232,7 @@
+         closeFactorAnim.restart();
+     }
+ 
+-    function openApp(index: int, duration = Kirigami.Units.shortDuration, horizontalEasing = Easing.OutBack): void {
++    function openApp(index, duration = Kirigami.Units.shortDuration, horizontalEasing = Easing.OutBack) {
+         // cancel any opening animations ongoing
+         openAnim.stop();
+         cancelAnimations();
+@@ -253,7 +253,7 @@
+     }
+ 
+     // go to the task index, animated
+-    function animateGoToTaskIndex(index: int, duration = Kirigami.Units.longDuration * 2, easing = Easing.OutExpo): void {
++    function animateGoToTaskIndex(index, duration = Kirigami.Units.longDuration * 2, easing = Easing.OutExpo) {
+         xAnimDuration = duration;
+         xAnimEasingType = easing;
+         xAnim.to = xPositionFromTaskIndex(index) - (gestureState == TaskSwitcherHelpers.GestureStates.HorizontalSwipe && !state.gestureInProgress && notHomeScreenState ? taskSpacing / 2 : 0);

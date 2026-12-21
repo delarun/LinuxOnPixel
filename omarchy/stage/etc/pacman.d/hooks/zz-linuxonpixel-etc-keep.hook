@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: omarchy-settings' install scriptlet copies Omarchy's
+# os-release, nsswitch.conf and faillock.conf over the system's at every
+# install and upgrade. Put the saved originals back right after
+# (/usr/local/lib/linuxonpixel/etc-keep; scriptlets run inside the
+# transaction, PostTransaction hooks after it).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = omarchy-settings
+
+[Action]
+Description = LinuxOnPixel: restoring os-release, nsswitch.conf and faillock.conf after omarchy-settings...
+When = PostTransaction
+Exec = /usr/local/lib/linuxonpixel/etc-keep restore

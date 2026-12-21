@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""omamobile-esim: lpac on the phone's eSIM chip (lib/esim.py).
+
+  omamobile-esim chip info                      the eUICC: SGP.22 version, free memory
+  omamobile-esim profile list                   the stored profiles and which is enabled
+  omamobile-esim profile download -p -a 'LPA:1$SM-DP+$MATCHING-ID'
+                                                a profile from the carrier's QR code
+                                                (-p shows it and asks before loading)
+  omamobile-esim profile enable ICCID 1         (and disable ICCID 1, delete ICCID, nickname);
+                                                the 1 asks the eUICC to refresh, so the
+                                                modem sees the change at once
+  omamobile-esim notification process -a -r     send the operator notices lpac keeps
+
+Everything after the name goes to lpac unchanged, and lpac's JSON results
+are printed as they come; lpac's own help is "omamobile-esim help". Runs as
+root: this side holds the modem's channel, and lpac (/usr/bin/lpac) runs as
+nobody with no capabilities, so the parser that reads the SM-DP+'s answers
+never has root. lpac checks the SM-DP+'s certificate and host name
+(LPAC_HTTP_SSL_VERIFY=1, always set here) against the GSMA eSIM CI the chip
+trusts (LPAC_HTTP_TRUST_STORE, share/gsma-ci.pem): SM-DP+ servers are not
+under the system's trust store.
+"profile delete" and "chip purge yes" ask on the terminal first: a deleted
+profile can't be downloaded again with the same code. When the eSIM is on sitd's stack (sim_slot = esim), stop
+omamobile-sitd first; sitd does not start again on the same modem boot, so
+reboot afterwards. OMAMOBILE_ESIM_DEBUG=1 logs request names, lengths,
+status words and timings (never a payload).
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for d in (os.path.join(here, "..", "lib"), os.path.join(here, "..", "lib", "omamobile-sit"),
+          "/usr/lib/omamobile-sit"):
+    if os.path.exists(os.path.join(d, "esim.py")):
+        sys.path.insert(0, d)
+        break
+import esim  # noqa: E402
+
+
+def log(message):
+    print(message, file=sys.stderr, flush=True)
+
+
+def ask(question):
+    """One line typed on the controlling terminal, lower case; '' with none.
+    Unbuffered: a buffered read-write file needs a seekable one, and a
+    terminal isn't."""
+    try:
+        fd = os.open('/dev/tty', os.O_RDWR | os.O_NOCTTY)
+    except OSError:
+        return ''
+    try:
+        os.write(fd, question.encode())
+        answer = b''
+        while not answer.endswith(b'\n'):
+            chunk = os.read(fd, 256)
+            if not chunk:
+                break
+            answer += chunk
+    except OSError:
+        return ''
+    finally:
+        os.close(fd)
+    return answer.decode(errors='replace').strip().lower()
+
+
+def ask_preview():
+    """lpac's -p: it has printed the profile's metadata and now reads one
+    character, y or anything else, from the pipe the APDU replies use. Ask on
+    the terminal; with none, the answer is no."""
+    return 'y' if ask('Load this profile onto the eSIM? [y/N] ') in ('y', 'yes') else 'n'
+
+
+LPAC = '/usr/bin/lpac'
+# setpriv's own options: lpac runs as nobody, no groups, no capabilities in
+# any set, and can't gain any back (no_new_privs)
+DROP = ['/usr/bin/setpriv', '--reuid=nobody', '--regid=nobody', '--clear-groups', '--no-new-privs',
+        '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--']
+
+
+# the package's copy, or the source tree's when run from a checkout
+TRUST_STORES = (os.path.join(here, '..', 'share', 'omamobile', 'modem-sit', 'gsma-ci.pem'),
+                os.path.join(here, '..', 'share', 'gsma-ci.pem'))
+
+
+def trust_store():
+    for path in TRUST_STORES:
+        if os.path.isfile(path):
+            return os.path.realpath(path)
+    return None
+
+
+def lpac_env(environ, store):
+    """lpac's environment: the stdio APDU driver (this bridge), the curl HTTP
+    driver, and TLS checks on against the GSMA CI, whatever the caller's
+    environment says."""
+    return dict(environ, LPAC_APDU='stdio', LPAC_HTTP='curl', LPAC_HTTP_SSL_VERIFY='1',
+                LPAC_HTTP_TRUST_STORE=store)
+
+
+def destructive(args):
+    """What a confirmation should name, for the two commands that remove a
+    profile for good; None for everything else."""
+    if args[:2] == ['profile', 'delete'] and len(args) > 2:
+        return 'Delete the eSIM profile %s?' % args[2]
+    if args[:2] == ['chip', 'purge'] and args[2:3] == ['yes']:
+        return 'Delete every profile on the eSIM chip (chip purge)?'
+    return None
+
+
+def confirm(question):
+    """yes typed on the terminal goes on; anything else, or no terminal, is no."""
+    return ask(question + ' A deleted profile is gone: its activation code\n'
+               'will not download it again. Type yes to go on: ') == 'yes'
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ('-h', '--help'):
+        print(__doc__.strip())
+        return 0
+    root = os.geteuid() == 0
+    if not root and not os.environ.get('OMAMOBILE_SIT_DEVICE_ESIM', '').startswith('unix:'):
+        log('omamobile-esim: run it as root (the modem channels are root only)')
+        return 1
+    # OMAMOBILE_LPAC is for the tests, which run unprivileged against a fake
+    # modem; root runs only the installed lpac
+    lpac = LPAC if root else os.environ.get('OMAMOBILE_LPAC', LPAC)
+    if not os.path.exists(lpac):
+        log('omamobile-esim: lpac is not installed (build packages/lpac and install it)')
+        return 1
+    store = trust_store()
+    if not store:
+        log('omamobile-esim: the GSMA CI trust store (gsma-ci.pem) is missing; reinstall omamobile-modem-sit')
+        return 1
+    question = destructive(argv[1:])
+    if question and not confirm(question):
+        log('omamobile-esim: not confirmed on a terminal, nothing deleted')
+        return 1
+    command = (DROP if root else []) + [lpac, *argv[1:]]
+    env = lpac_env(os.environ, store)
+    bridge = esim.Bridge(lambda: esim.find_euicc(log=log), log)
+    # lpac runs in its own process group, so a Ctrl-C at the terminal reaches
+    # only this side; it is passed on to lpac, which ends its exchange while
+    # this side keeps answering. SIGTERM and SIGHUP do the same, and every
+    # path out closes the channel on the modem (finally below).
+    proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            env=env, text=True, bufsize=1, process_group=0)
+
+    def forward(signum, _frame):
+        try:
+            proc.send_signal(signum)
+        except ProcessLookupError:
+            pass
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+        signal.signal(signum, forward)
+    try:
+        for line in proc.stdout:
+            try:
+                message = json.loads(line)
+            except ValueError:
+                message = None
+            if isinstance(message, dict) and message.get('type') == 'apdu':
+                proc.stdin.write(bridge.handle(message.get('payload') or {}))
+                proc.stdin.flush()
+                continue
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            if (isinstance(message, dict) and message.get('type') == 'progress'
+                    and isinstance(message.get('payload'), dict)
+                    and message['payload'].get('message') == 'preview'):
+                proc.stdin.write(ask_preview())     # one character, no newline: lpac's getchar()
+                proc.stdin.flush()
+    except BrokenPipeError:
+        pass
+    finally:
+        bridge.close()
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+    return proc.wait()
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

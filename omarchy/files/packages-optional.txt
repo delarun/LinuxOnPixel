@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: optional, after the shell works.
+# Voice input (the voice bar, the keyboard's Mic key): Whisper base.en model
+# (~130 MiB) and Voxtype (~40 MiB).
+omamobile/omamobile-voice
+omarchy/voxtype-bin

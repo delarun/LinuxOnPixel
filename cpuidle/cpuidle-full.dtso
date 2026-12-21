@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Pixel 10a (stallion, zumapro / Tensor G4): stage 2 of CPU idle.
+ *
+ * Everything in cpuidle-c1.dtso (stock's "c2" core power-down on all eight
+ * CPUs) plus the Multi Core Timer, so that the tick broadcast comes from
+ * the MCT's global comparator ("mct-comp", rating 250) instead of the
+ * hrtimer broadcast, which keeps one CPU out of C2 at all times. The MCT's
+ * per-CPU timers rate 350 on arm64, below the arch timer, so the tick
+ * itself stays on the arch timer; its free-running counter rates 350 as a
+ * clocksource, below arch_sys_counter (400).
+ *
+ * The MCT node follows stock's base DTB (mct@10050000): reg 0x10050000
+ * 0x800, twelve interrupts GIC SPI 754-765 level-high (stock routes them
+ * through an interrupt-map: index 0-3 global comparators, 4-11 the local
+ * timers of cpu0-7), and both clocks ("fin_pll" and "mct") on the fixed
+ * 24.576 MHz oscillator, as stock does (ext_24_5m). Our clk-zumapro does
+ * not model an MCT bus gate, so Linux never gates it; it relies, like stock,
+ * on the bootloader leaving the block clocked. Only the generic
+ * "samsung,exynos4210-mct" compatible is used: no zumapro MCT binding exists.
+ *
+ * Caveat, kernel side: exynos_mct.c calls sched_clock_register() with a
+ * 32-bit counter at the same 24.576 MHz as the arch timer, and an equal rate
+ * replaces the arch timer's sched_clock (kernel/time/sched_clock.c). With
+ * this overlay alone sched_clock becomes an MMIO read. The patch
+ * 0001-clocksource-exynos_mct-no-sched_clock-on-arm64.patch avoids that;
+ * flash this overlay together with an Image carrying it.
+ *
+ * The 9a never ran the MCT (PR #280: "zumapro has no mainline MCT"); the
+ * Pixel 7 (gs201, same block at the same address) ran it with C2 since
+ * 2026-10 (omamobile device/cheetah/POWER-PLAN.md, gates C1 and C2).
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+
+&{/cpus} {
+	idle-states {
+		entry-method = "psci";
+
+		/* Cortex-A520, cpu0-3 (stock: HAYES_CPU_SLEEP) */
+		hayes_cpu_sleep: cpu-hayes-sleep {
+			idle-state-name = "c2";
+			compatible = "arm,idle-state";
+			arm,psci-suspend-param = <0x0010000>;
+			local-timer-stop;
+			entry-latency-us = <70>;
+			exit-latency-us = <160>;
+			min-residency-us = <2000>;
+		};
+
+		/* Cortex-A720, cpu4-6 (stock: HUNTER_CPU_SLEEP) */
+		hunter_cpu_sleep: cpu-hunter-sleep {
+			idle-state-name = "c2";
+			compatible = "arm,idle-state";
+			arm,psci-suspend-param = <0x0010000>;
+			local-timer-stop;
+			entry-latency-us = <150>;
+			exit-latency-us = <190>;
+			min-residency-us = <2500>;
+		};
+
+		/* Cortex-X4, cpu7 (stock: HUNTERELP_CPU_SLEEP) */
+		hunterelp_cpu_sleep: cpu-hunterelp-sleep {
+			idle-state-name = "c2";
+			compatible = "arm,idle-state";
+			arm,psci-suspend-param = <0x0010000>;
+			local-timer-stop;
+			entry-latency-us = <235>;
+			exit-latency-us = <220>;
+			min-residency-us = <3500>;
+		};
+	};
+};
+
+&cpu0 {
+	cpu-idle-states = <&hayes_cpu_sleep>;
+};
+
+&cpu1 {
+	cpu-idle-states = <&hayes_cpu_sleep>;
+};
+
+&cpu2 {
+	cpu-idle-states = <&hayes_cpu_sleep>;
+};
+
+&cpu3 {
+	cpu-idle-states = <&hayes_cpu_sleep>;
+};
+
+&cpu4 {
+	cpu-idle-states = <&hunter_cpu_sleep>;
+};
+
+&cpu5 {
+	cpu-idle-states = <&hunter_cpu_sleep>;
+};
+
+&cpu6 {
+	cpu-idle-states = <&hunter_cpu_sleep>;
+};
+
+&cpu7 {
+	cpu-idle-states = <&hunterelp_cpu_sleep>;
+};
+
+&soc {
+	mct: timer@10050000 {
+		compatible = "samsung,exynos4210-mct";
+		reg = <0x0 0x10050000 0x800>;
+		clocks = <&oscclk>, <&oscclk>;
+		clock-names = "fin_pll", "mct";
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SPI 754 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 755 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 756 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 757 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 758 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 759 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 760 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 761 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 762 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 763 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 764 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 765 IRQ_TYPE_LEVEL_HIGH>;
+	};
+};

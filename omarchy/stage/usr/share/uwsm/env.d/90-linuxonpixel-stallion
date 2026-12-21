@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel, Pixel 10a (stallion): graphics for the Omarchy session only.
+#
+# Why: on this phone the GPU and the display are two DRM devices. panthor
+# (Mali-G715) is a render-only card with renderD128; gs-decon drives the DSI
+# panel 1080x2424 and has no render node. KWin needed
+# KWIN_DRM_DEVICES=/dev/dri/card0:/dev/dri/card1 for the same split. For
+# Hyprland the stallion PR tree (omamobile c47c6621,
+# packages/omamobile-device-stallion/uwsm/env.d/omamobile-stallion-graphics)
+# gives Aquamarine only the display controller, and Aquamarine's
+# sole-render-node fallback then renders on panthor (upstream checked this on
+# a 10a: "rendering on panthor", device/stallion/NOTES.md).
+#
+# Difference from the PR file: there omamobile-stallion-graphics-start loads
+# the drivers and writes /run/omamobile-stallion-display-card and
+# /run/omamobile-stallion-gpu-ready.json. We do not run that start (our boot
+# already brings the GPU and the panel up, Plasma uses them), so this file
+# finds the gs-decon card by its driver and checks renderD128 itself.
+#
+# Sourced (POSIX sh) by uwsm from $XDG_DATA_DIRS/uwsm/env.d, after Omarchy's
+# 10-omarchy. Plasma does not use uwsm, so this never reaches Plasma.
+# A user's ~/.config/uwsm/env* runs after it and may override.
+
+lop_card=
+for lop_dir in /sys/class/drm/card[0-9]*; do
+  case ${lop_dir##*/} in *-*) continue ;; esac   # connectors such as card1-DSI-1
+  lop_drv=$(readlink "$lop_dir/device/driver" 2>/dev/null)
+  case ${lop_drv##*/} in
+    gs-decon|gs_decon) lop_card=/dev/dri/${lop_dir##*/}; break ;;
+  esac
+done
+if [ -z "$lop_card" ]; then
+  lop_card=$(readlink -f /dev/dri/by-path/platform-19470000.display-controller-card 2>/dev/null)
+fi
+if [ -n "$lop_card" ] && [ -c "$lop_card" ]; then
+  export AQ_DRM_DEVICES="$lop_card"
+fi
+
+if [ -c /dev/dri/renderD128 ]; then
+  # Hardware GL (Mesa panfrost); Quickshell through Qt's OpenGL RHI
+  export LIBGL_ALWAYS_SOFTWARE=0
+  unset GALLIUM_DRIVER QT_QUICK_BACKEND
+  export QSG_RHI_BACKEND=opengl
+else
+  # No GPU this boot: still a desktop, on llvmpipe
+  export LIBGL_ALWAYS_SOFTWARE=1
+  export GALLIUM_DRIVER=llvmpipe
+  export QT_QUICK_BACKEND=software
+  unset QSG_RHI_BACKEND
+fi
+unset lop_card lop_dir lop_drv

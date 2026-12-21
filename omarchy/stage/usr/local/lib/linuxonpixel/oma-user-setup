@@ -1,0 +1,148 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: make the second user "oma" whose home holds the Omarchy +
+# omamobile-shell phone profile, without touching alarm's Plasma setup.
+# It does for one user what upstream's omamobile-firstboot does for the
+# phone's only user (packages/omamobile-firstboot/bin/omamobile-firstboot:
+# s_user, s_lock_pam, s_user_setup), and skips its system steps on purpose:
+#   - no Omarchy system setup leaves (install/{config,hardware,login,
+#     post-install}): they enable ufw with "deny incoming" (SSH over Wi-Fi
+#     would be cut), cups, avahi, docker, oomd, rewrite PAM and the pacman.conf;
+#   - no SDDM autologin rewrite (switch-shell does that, reversibly);
+#   - no keyring/hostname/locale/SSH/Wi-Fi changes.
+# Steps, each safe to run again:
+#   1. user oma (home from /etc/skel, which omarchy-settings fills with
+#      Omarchy's dotfiles), alarm's supplementary groups plus wheel, audio,
+#      video, input (input: double tap to wake reads the touchscreen);
+#   2. password = the lock screen PIN, from OMA_PIN (digits; never logged);
+#   3. the environment and user units that pacman NoExtract kept out of
+#      /usr/lib (see /etc/pacman.d/linuxonpixel-omarchy-noextract.conf);
+#   4. the lock's PAM file (omamobile-omarchy's lock-pam);
+#   5. Omarchy's per-user setup (omarchy-provision-user --force
+#      --first-install), then omamobile-setup-user, as oma, with a user
+#      manager running;
+#   6. PIN pad on the lock; lock-on-start stays OFF until the owner has seen
+#      the PIN pad work (enable later: RUNBOOK step 12);
+#   7. omamobile-speaker-orient for oma if alarm has it.
+#
+#   OMA_PIN=<digits> oma-user-setup        (root)
+#   oma-user-setup --no-provision          (only steps 1-4 and 6-7)
+set -euo pipefail
+U=${OMA_USER:-oma}
+REF=${OMA_REFERENCE_USER:-alarm}
+OMARCHY_PATH=/usr/share/omarchy
+skel_extra=/usr/local/share/linuxonpixel/oma-home
+provision=1
+[[ ${1:-} == --no-provision ]] && provision=0
+
+say() { printf '==> %s\n' "$*"; }
+die() { printf 'oma-user-setup: %s\n' "$*" >&2; exit 1; }
+[[ $(id -u) == 0 ]] || die "run as root"
+for c in omarchy-provision-user omamobile-setup-user uwsm Hyprland quickshell squeekboard; do
+  command -v "$c" >/dev/null || die "$c is not installed (RUNBOOK step 6)"
+done
+[[ -f /usr/local/share/wayland-sessions/omarchy.desktop ]] || die "no omarchy.desktop session (omarchy-settings)"
+
+# 1. the user
+say "user $U"
+want=(wheel audio video input)
+if id "$REF" >/dev/null 2>&1; then
+  for g in $(id -nG "$REF"); do
+    [[ $g == "$REF" ]] && continue
+    want+=("$g")
+  done
+fi
+groups=$(printf '%s\n' "${want[@]}" | awk '!seen[$0]++' | while read -r g; do getent group "$g" >/dev/null && echo "$g"; done | paste -sd,)
+if id "$U" >/dev/null 2>&1; then
+  usermod -a -G "$groups" "$U"
+  echo "    exists; groups now: $(id -nG "$U")"
+else
+  useradd -m -U -s /bin/bash -G "$groups" "$U"
+  echo "    created; groups: $(id -nG "$U")"
+fi
+home=$(getent passwd "$U" | cut -d: -f6)
+uid=$(id -u "$U")
+
+# 2. the PIN
+if [[ -n ${OMA_PIN:-} ]]; then
+  [[ $OMA_PIN =~ ^[0-9]{4,16}$ ]] || die "OMA_PIN must be 4-16 digits (the lock shows a number pad)"
+  printf '%s:%s\n' "$U" "$OMA_PIN" | chpasswd
+  echo "    password set (the lock screen PIN)"
+fi
+[[ $(passwd -S "$U" | awk '{print $2}') == P ]] || die "$U has no usable password: give OMA_PIN=<digits>"
+
+# 3. environment and user units, for oma only
+say "environment.d and user units for $U"
+install -d -o "$U" -g "$U" "$home/.config" "$home/.config/environment.d" \
+  "$home/.config/systemd" "$home/.config/systemd/user" \
+  "$home/.config/systemd/user/graphical-session.target.wants" \
+  "$home/.config/systemd/user/graphical-session-pre.target.wants"
+for f in "$skel_extra"/.config/environment.d/*.conf; do
+  install -m 644 -o "$U" -g "$U" "$f" "$home/.config/environment.d/${f##*/}"
+done
+link_unit() {   # $1 target.wants dir name, $2 unit
+  [[ -f /usr/lib/systemd/user/$2 ]] || { echo "    no $2 (skipped)"; return 0; }
+  ln -sfn "/usr/lib/systemd/user/$2" "$home/.config/systemd/user/$1/$2"
+  chown -h "$U:$U" "$home/.config/systemd/user/$1/$2"
+}
+for unit in omamobile-osk-guard.service omamobile-sleepd.service omamobile-doubletap.service omamobile-weather.timer; do
+  link_unit graphical-session.target.wants "$unit"
+done
+link_unit graphical-session-pre.target.wants omamobile-setup-user.service
+
+# 4. the lock's PAM file
+say "lock PAM"
+if [[ ! -f /etc/pam.d/omarchy-lock-password ]]; then
+  /usr/lib/omamobile-omarchy/lock-pam || true
+fi
+[[ -f /etc/pam.d/omarchy-lock-password ]] || die "no /etc/pam.d/omarchy-lock-password: the lock would never lock"
+echo "    /etc/pam.d/omarchy-lock-password present"
+
+# 5. Omarchy's and Omamobile's per-user setup, as oma
+as_user() {
+  runuser -u "$U" -- env -i HOME="$home" USER="$U" LOGNAME="$U" SHELL=/bin/bash \
+    PATH="$OMARCHY_PATH/bin:/usr/local/bin:/usr/bin" LANG=${LANG:-C.UTF-8} \
+    XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+    OMARCHY_PATH="$OMARCHY_PATH" OMARCHY_INSTALL="$OMARCHY_PATH/install" \
+    OMARCHY_SETUP_CONTEXT=provision-owner OMARCHY_LOG_TO_STDOUT=1 "$@"
+}
+if ((provision)); then
+  say "user manager for $U"
+  systemctl start "user@$uid.service"
+  say "omarchy-provision-user --force --first-install (as $U)"
+  if ! as_user omarchy-provision-user --force --first-install; then
+    systemctl stop "user@$uid.service" || true
+    die "omarchy-provision-user failed: read the lines above (a missing package is the usual cause), install it, run again"
+  fi
+  say "omamobile-setup-user (as $U)"
+  if ! as_user omamobile-setup-user; then
+    systemctl stop "user@$uid.service" || true
+    die "omamobile-setup-user failed: read the lines above, fix, run again"
+  fi
+fi
+
+# 6. lock: PIN pad, PIN credential; no lock-on-start yet
+say "lock settings"
+as_user mkdir -p "$home/.config/omamobile" "$home/.local/state/omarchy/toggles"
+as_user sh -c 'printf "pin\n" > "$1"' sh "$home/.config/omamobile/credential"
+as_user touch "$home/.local/state/omarchy/toggles/lock-keypad"
+rm -f "$home/.local/state/omarchy/toggles/credential-password" "$home/.local/state/omarchy/toggles/lock-on-start"
+# auto-sleep stays off: our sleep targets are masked (omamobile-setup-user
+# turns it on only where /usr/share/omamobile/auto-sleep-default exists)
+rm -f "$home/.local/state/omarchy/toggles/omamobile-sleep"
+
+# 7. speaker channels follow the orientation, if alarm has that on
+ref_home=$(getent passwd "$REF" | cut -d: -f6 || true)
+orient=pipewire.service.wants/omamobile-speaker-orient.service
+if [[ -n $ref_home && -L $ref_home/.config/systemd/user/$orient && -f /usr/lib/systemd/user/omamobile-speaker-orient.service ]]; then
+  install -d -o "$U" -g "$U" "$home/.config/systemd/user/pipewire.service.wants"
+  ln -sfn /usr/lib/systemd/user/omamobile-speaker-orient.service "$home/.config/systemd/user/$orient"
+  chown -h "$U:$U" "$home/.config/systemd/user/$orient"
+  echo "    omamobile-speaker-orient enabled for $U (as for $REF)"
+fi
+
+if ((provision)); then
+  systemctl stop "user@$uid.service" || true
+fi
+say "done: monitor scale $(sed -n 's/^local omarchy_monitor_scale = //p' "$home/.config/hypr/monitors.lua" 2>/dev/null), phone rules $(grep -c 'hypr/phone.lua' "$home/.config/hypr/looknfeel.lua" 2>/dev/null || echo 0), profile marker $([[ -e $home/.local/state/omarchy/done/omamobile-shell-profile ]] && echo yes || echo NO)"
+echo "next: switch-shell omarchy"

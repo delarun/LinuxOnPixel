@@ -1,0 +1,107 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: read-only check of the Pixel 10a's (stallion) sound path after
+# the AoC start (audio/RUNBOOK.md, gate S3). Changes nothing: it lists the
+# card's controls and reads a few AoC route switches, never an amplifier
+# register and never a regmap file.
+#
+#   stallion-audio-check [--wait SECONDS]   (default 15)
+#
+# Exit 0: the AoC card is up, both TAS2572 register profiles (RCA files)
+#         are loaded, and no capture route carries the amplifiers' sense
+#         return (TDM_0_TX) into an entry point.
+# Exit 1: something is missing or unsafe; the message says what.
+# Exit 2: usage.
+# The result is also written to /run/linuxonpixel/stallion-audio.
+#
+# Why the profiles: tas2781 requests Top-tas2572RCA1.bin and
+# Bottom-tas2572RCA1.bin once, when the card binds (codec probe), and its
+# DAI startup returns -EINVAL until one parsed (sound/soc/codecs/
+# tas2781-i2c.c, tasdevice_startup). The "Speaker Profile Id" controls exist
+# only after a profile parsed, so their presence is the test.
+set -uo pipefail
+
+CARD_NAME=google,stallion-aoc-snd-card
+STATUS=/run/linuxonpixel/stallion-audio
+wait=15
+case ${1:-} in
+  '') ;;
+  --wait) [[ ${2:-} =~ ^[0-9]+$ ]] || { echo "usage: stallion-audio-check [--wait SECONDS]" >&2; exit 2; }; wait=$2 ;;
+  *) echo "usage: stallion-audio-check [--wait SECONDS]" >&2; exit 2 ;;
+esac
+
+log() { echo "stallion-audio-check: $*"; }
+result() {
+  mkdir -p "${STATUS%/*}" 2>/dev/null && printf '%s %s\n' "$(date -Is)" "$1" > "$STATUS" 2>/dev/null
+}
+fail() { log "FAIL: $*"; result "fail: $*"; exit 1; }
+
+card_index() {
+  awk -v n="$CARD_NAME" '/^ *[0-9]+ \[/ && $NF == n { print $1; exit }' /proc/asound/cards 2>/dev/null
+}
+
+card=
+for ((i = 0; i <= wait; i++)); do
+  card=$(card_index)
+  [[ -n $card ]] && break
+  sleep 1
+done
+[[ -n $card ]] || fail "no $CARD_NAME in /proc/asound/cards (start it: systemctl start omamobile-stallion-aoc)"
+log "card $card: $CARD_NAME"
+
+controls() { amixer -c "$card" controls 2>/dev/null; }
+have() { controls | grep -cF "name='$1'" >/dev/null; }  # не grep -q: под pipefail он обрывает amixer и даёт ложный отказ
+
+missing=
+for ((i = 0; i <= wait; i++)); do
+  missing=
+  for amp in Top Bottom; do
+    have "$amp Speaker Profile Id" || missing+=" $amp"
+  done
+  [[ -z $missing ]] && break
+  sleep 1
+done
+
+if [[ -n $missing ]]; then
+  for amp in $missing; do
+    f=$amp-tas2572RCA1.bin
+    if [[ -e /usr/lib/firmware/updates/$f || -e /usr/lib/firmware/$f ]]; then
+      log "$f is installed but its profile did not load: it is requested only when the card binds"
+      log "  (installed after the AoC start? then reboot and start the AoC again; never rmmod the AoC modules)"
+    else
+      log "$f is missing from /usr/lib/firmware/updates and /usr/lib/firmware"
+      if [[ -e /usr/lib/firmware/ti/audio/tas257x/tas2572-1-1amp-reg.bin.zst ]]; then
+        log "  linux-firmware-ti has only .zst files, and this kernel has no CONFIG_FW_LOADER_COMPRESS:"
+        log "  install the uncompressed copies from audio/stage (RUNBOOK S2)"
+      fi
+    fi
+  done
+  kmsg=$(journalctl -k -b --no-pager -o cat 2>/dev/null || dmesg 2>/dev/null)
+  printf '%s\n' "$kmsg" | grep -E 'tas2572RCA|tasdev|Direct firmware load for (Top|Bottom)' | tail -n 8 | sed 's/^/  kernel: /'
+  fail "TAS2572 register profile not loaded:$missing (speaker and call PCMs fail with -22 until it is)"
+fi
+log "TAS2572 register profiles loaded (Top and Bottom Speaker Profile Id present)"
+
+# AGENTS.md (AoC): never route TDM_0_TX into an entry-point capture; the
+# AoC's watchdog fires and audio is gone until a reboot.
+bad=
+while IFS= read -r name; do
+  v=$(amixer -c "$card" cget "name=$name" 2>/dev/null | sed -n 's/^ *: values=//p')
+  [[ $v == on || $v == 1 ]] && bad+=" '$name'"
+done < <(controls | sed -n "s/.*name='\(\(EP[0-9]\|VOIP\|HIFI\) TX Mixer TDM_0_TX\)'.*/\1/p")
+[[ -z $bad ]] || fail "forbidden route on:$bad (set it to 0 at once: amixer -c $card cset name='...' 0)"
+log "no entry-point capture of TDM_0_TX"
+
+if [[ -e /usr/share/wireplumber/wireplumber.conf.d/56-omamobile-stallion-aoc.conf ]]; then
+  log "WirePlumber speaker ceiling rule installed (56-omamobile-stallion-aoc.conf)"
+else
+  log "WARNING: no WirePlumber ceiling rule: do not play through PipeWire (RUNBOOK S2)"
+fi
+if [[ -e /usr/share/alsa/ucm2/conf.d/aoc-snd-card/$CARD_NAME.conf ]]; then
+  log "UCM profile installed"
+else
+  log "WARNING: no UCM profile for $CARD_NAME: PipeWire will find no usable output"
+fi
+result "ok: card $card, profiles loaded"
+log "ok"
+exit 0

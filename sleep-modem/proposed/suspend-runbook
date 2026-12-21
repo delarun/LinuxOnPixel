@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Opt-in runbook declaration for Pixel 10a (stallion) modem-up sleep testing.
+# Install to /usr/lib/omamobile-modem/suspend-runbook ONLY after Step 1A manual
+# tests pass. By itself this file changes nothing: omamobile-modem-sleep-policy
+# allows modem-up sleep only when BOTH this file AND the owner's
+# /etc/omamobile/modem-suspend-enable exist, /etc/omamobile/modem-suspend-disable
+# does NOT exist, and the running kernel's pcie_gs201_cp carries #232 early refusal.
+# Instant rollback: rm /etc/omamobile/modem-suspend-enable (or touch
+# /etc/omamobile/modem-suspend-disable) and reboot.

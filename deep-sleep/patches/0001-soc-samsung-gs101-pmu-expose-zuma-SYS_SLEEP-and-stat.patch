@@ -1,0 +1,190 @@
+From: LinuxOnPixel Deep-Sleep Project <noreply@local>
+Date: Mon, 21 Dec 2026 18:20:00 +0400
+Subject: [PATCH 1/4] soc: samsung: gs101-pmu: expose zuma SYS_SLEEP and
+ status registers
+
+Stage 1 of deep-sleep/REPORT.md (supersedes sleep-modem patch 0002).
+
+On Tensor G3/G4 (zuma/zumapro), zuma_pmu_registers[] acts as an allow-list
+for the EL3 SMC-backed PMU regmap: any unlisted offset fails with -EIO.
+Expose the verified low-power, wakeup-mask, pad-retention, duration and
+power-domain status registers from Google's GPL-2.0-only kernel sources
+(android-gs-tegu-6.1-android16: flexpmu_cal_system_zuma.h,
+flexpmu_cal_cpu_zuma.h, flexpmu_cal_local_zuma.h, stock-0.dts):
+
+- IDLE_IP(0..3): 0x03e0..0x03ec (RO)
+- CPU_INFORM(0..8): 0x0860..0x0880 (RW, per-CPU C2/CPD/SICD/SLEEP hints)
+- CLUSTER0_CPU0_INT_EN: 0x1044 (RW, enter_sleep/exit_sleep/early_sleep)
+- CLUSTER1/2_NONCPU_STATUS: 0x1504, 0x1704 (RO, cond checks in save_sleep)
+- Power-domain *_STATUS: 0x1a84..0x2b04 (RO, cond checks in exit_sleep/lpm_init)
+- TOP_OUT: 0x3920 (RW, atomic pad-retention release bits 7, 9, 11..14)
+- WAKEUP_INT_EN / WAKEUP_STAT: 0x3944 / 0x3950 (RW)
+- WAKEUP2_INT_EN / WAKEUP2_STAT: 0x3964 / 0x3970 (RW)
+- SYSTEM_CTRL: 0x3a10 (RW, early_sleep/early_sicd bit 14 clear)
+- EINT_WAKEUP_MASK(0..2): 0x3a80..0x3a88 (RW, pinctrl wake mask)
+- EXT_REGULATOR_*_DURATION & TCXO_DURATION: 0x3cb0..0x3cc8 (RW, lpm_init)
+
+This patch alone changes no runtime behaviour; it enables Stages 1-3
+(pinctrl EINT wake masks, CPU_INFORM hints, and zumapro-sys-sleep.ko).
+
+Signed-off-by: LinuxOnPixel Deep-Sleep Project <noreply@local>
+---
+
+diff --git a/drivers/soc/samsung/gs101-pmu.c b/drivers/soc/samsung/gs101-pmu.c
+--- a/drivers/soc/samsung/gs101-pmu.c
++++ b/drivers/soc/samsung/gs101-pmu.c
+@@ -336,12 +336,55 @@
+  * (as the regmap's debugfs would do) is not known to be safe. Any other offset
+  * fails with -EIO, so a new user of this regmap must add its registers here.
+  */
++#define ZUMA_IDLE_IP_BASE		0x03e0
++#define ZUMA_IDLE_IP_END		0x03ec
+ #define ZUMA_PMU_INFORM0		0x0800
++#define ZUMA_CPU_INFORM_BASE		0x0860
++#define ZUMA_CPU_INFORM_END		0x0880
++#define ZUMA_CLUSTER0_CPU0_INT_EN	0x1044
+ #define ZUMA_CLUSTER0_NONCPU_OUT	0x1220
+ #define ZUMA_CLUSTER0_NONCPU_INT_EN	0x1244
++#define ZUMA_CLUSTER1_NONCPU_STATUS	0x1504
+ #define ZUMA_CLUSTER1_NONCPU_OUT	0x1520
+ #define ZUMA_CLUSTER1_NONCPU_INT_EN	0x1544
++#define ZUMA_CLUSTER2_NONCPU_STATUS	0x1704
++#define ZUMA_G3D_STATUS			0x1a84
++#define ZUMA_EMBEDDED_G3D_STATUS	0x1c84
++#define ZUMA_DPUB_STATUS		0x1d04
++#define ZUMA_DPUF0_STATUS		0x1d84
++#define ZUMA_DPUF1_STATUS		0x1e04
++#define ZUMA_G2D_STATUS			0x1e84
++#define ZUMA_GDC_STATUS			0x1f04
++#define ZUMA_GSE_STATUS			0x1f84
++#define ZUMA_MCSC_STATUS		0x2004
++#define ZUMA_MFC_STATUS			0x2084
++#define ZUMA_RGBP_STATUS		0x2104
++#define ZUMA_TNR_STATUS			0x2184
++#define ZUMA_YUVP_STATUS		0x2204
++#define ZUMA_AOC_STATUS			0x2284
++#define ZUMA_AUR_STATUS			0x2304
++#define ZUMA_BW_STATUS			0x2384
++#define ZUMA_EH_STATUS			0x2404
++#define ZUMA_ISPFE_STATUS		0x2484
++#define ZUMA_TPU_STATUS			0x2504
++#define ZUMA_NOCL0_STATUS		0x2804
++#define ZUMA_NOCL1A_STATUS		0x2884
++#define ZUMA_NOCL1B_STATUS		0x2904
++#define ZUMA_NOCL2AA_STATUS		0x2984
++#define ZUMA_NOCL2AB_STATUS		0x2a04
+ #define ZUMA_HSI0_STATUS		0x2a84
++#define ZUMA_HSI1_STATUS		0x2b04
++#define ZUMA_TOP_OUT			0x3920
++#define ZUMA_WAKEUP_INT_EN		0x3944
++#define ZUMA_WAKEUP_STAT		0x3950
++#define ZUMA_WAKEUP2_INT_EN		0x3964
++#define ZUMA_WAKEUP2_STAT		0x3970
++#define ZUMA_SYSTEM_CTRL		0x3a10
++#define ZUMA_EINT_WAKEUP_MASK		0x3a80
++#define ZUMA_EINT_WAKEUP_MASK2		0x3a84
++#define ZUMA_EINT_WAKEUP_MASK3		0x3a88
++#define ZUMA_EXT_REG_MIF_DURATION	0x3cb0
++#define ZUMA_TCXO_DURATION		0x3cc8
+ #define ZUMA_PAD_CTRL_NFC_CLK		0x3e84
+ #define ZUMA_PHY_CTRL_CSIS		0x3ebc
+ #define ZUMA_PHY_CTRL_UFS		0x3ec0
+@@ -349,16 +392,58 @@
+ #define ZUMA_PHY_CTRL_PCIE1		0x3ec8
+ 
+ static const struct regmap_range zuma_pmu_registers[] = {
++	/* external idle-IP status */
++	regmap_reg_range(ZUMA_IDLE_IP_BASE, ZUMA_IDLE_IP_END),
+ 	/* reboot mode */
+ 	regmap_reg_range(GS101_SYSIP_DAT(0), GS101_SYSIP_DAT(0)),
+-	/* watchdogs */
++	/* per-CPU power-mode hints (C2/CPD/SICD/SLEEP, flexpmu_cal_cpu_zuma.h) */
++	regmap_reg_range(ZUMA_CPU_INFORM_BASE, ZUMA_CPU_INFORM_END),
++	/* SYS_SLEEP enter/exit CPU0 interrupt enable */
++	regmap_reg_range(ZUMA_CLUSTER0_CPU0_INT_EN, ZUMA_CLUSTER0_CPU0_INT_EN),
++	/* watchdogs & cluster non-CPU status */
+ 	regmap_reg_range(ZUMA_CLUSTER0_NONCPU_OUT, ZUMA_CLUSTER0_NONCPU_OUT),
+ 	regmap_reg_range(ZUMA_CLUSTER0_NONCPU_INT_EN, ZUMA_CLUSTER0_NONCPU_INT_EN),
++	regmap_reg_range(ZUMA_CLUSTER1_NONCPU_STATUS, ZUMA_CLUSTER1_NONCPU_STATUS),
+ 	regmap_reg_range(ZUMA_CLUSTER1_NONCPU_OUT, ZUMA_CLUSTER1_NONCPU_OUT),
+ 	regmap_reg_range(ZUMA_CLUSTER1_NONCPU_INT_EN, ZUMA_CLUSTER1_NONCPU_INT_EN),
++	regmap_reg_range(ZUMA_CLUSTER2_NONCPU_STATUS, ZUMA_CLUSTER2_NONCPU_STATUS),
+ 	regmap_reg_range(GS101_RST_STAT, GS101_RST_STAT),
+-	/* HSI0's power status, read by Tensor G4's HSI0 clock driver */
++	/* Power-domain status registers (flexpmu_cal_local_zuma.h) */
++	regmap_reg_range(ZUMA_G3D_STATUS, ZUMA_G3D_STATUS),
++	regmap_reg_range(ZUMA_EMBEDDED_G3D_STATUS, ZUMA_EMBEDDED_G3D_STATUS),
++	regmap_reg_range(ZUMA_DPUB_STATUS, ZUMA_DPUB_STATUS),
++	regmap_reg_range(ZUMA_DPUF0_STATUS, ZUMA_DPUF0_STATUS),
++	regmap_reg_range(ZUMA_DPUF1_STATUS, ZUMA_DPUF1_STATUS),
++	regmap_reg_range(ZUMA_G2D_STATUS, ZUMA_G2D_STATUS),
++	regmap_reg_range(ZUMA_GDC_STATUS, ZUMA_GDC_STATUS),
++	regmap_reg_range(ZUMA_GSE_STATUS, ZUMA_GSE_STATUS),
++	regmap_reg_range(ZUMA_MCSC_STATUS, ZUMA_MCSC_STATUS),
++	regmap_reg_range(ZUMA_MFC_STATUS, ZUMA_MFC_STATUS),
++	regmap_reg_range(ZUMA_RGBP_STATUS, ZUMA_RGBP_STATUS),
++	regmap_reg_range(ZUMA_TNR_STATUS, ZUMA_TNR_STATUS),
++	regmap_reg_range(ZUMA_YUVP_STATUS, ZUMA_YUVP_STATUS),
++	regmap_reg_range(ZUMA_AOC_STATUS, ZUMA_AOC_STATUS),
++	regmap_reg_range(ZUMA_AUR_STATUS, ZUMA_AUR_STATUS),
++	regmap_reg_range(ZUMA_BW_STATUS, ZUMA_BW_STATUS),
++	regmap_reg_range(ZUMA_EH_STATUS, ZUMA_EH_STATUS),
++	regmap_reg_range(ZUMA_ISPFE_STATUS, ZUMA_ISPFE_STATUS),
++	regmap_reg_range(ZUMA_TPU_STATUS, ZUMA_TPU_STATUS),
++	regmap_reg_range(ZUMA_NOCL0_STATUS, ZUMA_NOCL0_STATUS),
++	regmap_reg_range(ZUMA_NOCL1A_STATUS, ZUMA_NOCL1A_STATUS),
++	regmap_reg_range(ZUMA_NOCL1B_STATUS, ZUMA_NOCL1B_STATUS),
++	regmap_reg_range(ZUMA_NOCL2AA_STATUS, ZUMA_NOCL2AA_STATUS),
++	regmap_reg_range(ZUMA_NOCL2AB_STATUS, ZUMA_NOCL2AB_STATUS),
+ 	regmap_reg_range(ZUMA_HSI0_STATUS, ZUMA_HSI0_STATUS),
++	regmap_reg_range(ZUMA_HSI1_STATUS, ZUMA_HSI1_STATUS),
++	/* Pad retention release, wakeup masks/stats, durations */
++	regmap_reg_range(ZUMA_TOP_OUT, ZUMA_TOP_OUT),
++	regmap_reg_range(ZUMA_WAKEUP_INT_EN, ZUMA_WAKEUP_INT_EN),
++	regmap_reg_range(ZUMA_WAKEUP_STAT, ZUMA_WAKEUP_STAT),
++	regmap_reg_range(ZUMA_WAKEUP2_INT_EN, ZUMA_WAKEUP2_INT_EN),
++	regmap_reg_range(ZUMA_WAKEUP2_STAT, ZUMA_WAKEUP2_STAT),
++	regmap_reg_range(ZUMA_SYSTEM_CTRL, ZUMA_SYSTEM_CTRL),
++	regmap_reg_range(ZUMA_EINT_WAKEUP_MASK, ZUMA_EINT_WAKEUP_MASK3),
++	regmap_reg_range(ZUMA_EXT_REG_MIF_DURATION, ZUMA_TCXO_DURATION),
+ 	/* PHY isolation */
+ 	regmap_reg_range(GS101_PHY_CTRL_USB20, GS101_PHY_CTRL_USB20),
+ 	regmap_reg_range(ZUMA_PHY_CTRL_CSIS, ZUMA_PHY_CTRL_CSIS),
+@@ -372,7 +457,35 @@
+ };
+ 
+ static const struct regmap_range zuma_pmu_ro_registers[] = {
++	regmap_reg_range(ZUMA_IDLE_IP_BASE, ZUMA_IDLE_IP_END),
++	regmap_reg_range(ZUMA_CLUSTER1_NONCPU_STATUS, ZUMA_CLUSTER1_NONCPU_STATUS),
++	regmap_reg_range(ZUMA_CLUSTER2_NONCPU_STATUS, ZUMA_CLUSTER2_NONCPU_STATUS),
++	regmap_reg_range(ZUMA_G3D_STATUS, ZUMA_G3D_STATUS),
++	regmap_reg_range(ZUMA_EMBEDDED_G3D_STATUS, ZUMA_EMBEDDED_G3D_STATUS),
++	regmap_reg_range(ZUMA_DPUB_STATUS, ZUMA_DPUB_STATUS),
++	regmap_reg_range(ZUMA_DPUF0_STATUS, ZUMA_DPUF0_STATUS),
++	regmap_reg_range(ZUMA_DPUF1_STATUS, ZUMA_DPUF1_STATUS),
++	regmap_reg_range(ZUMA_G2D_STATUS, ZUMA_G2D_STATUS),
++	regmap_reg_range(ZUMA_GDC_STATUS, ZUMA_GDC_STATUS),
++	regmap_reg_range(ZUMA_GSE_STATUS, ZUMA_GSE_STATUS),
++	regmap_reg_range(ZUMA_MCSC_STATUS, ZUMA_MCSC_STATUS),
++	regmap_reg_range(ZUMA_MFC_STATUS, ZUMA_MFC_STATUS),
++	regmap_reg_range(ZUMA_RGBP_STATUS, ZUMA_RGBP_STATUS),
++	regmap_reg_range(ZUMA_TNR_STATUS, ZUMA_TNR_STATUS),
++	regmap_reg_range(ZUMA_YUVP_STATUS, ZUMA_YUVP_STATUS),
++	regmap_reg_range(ZUMA_AOC_STATUS, ZUMA_AOC_STATUS),
++	regmap_reg_range(ZUMA_AUR_STATUS, ZUMA_AUR_STATUS),
++	regmap_reg_range(ZUMA_BW_STATUS, ZUMA_BW_STATUS),
++	regmap_reg_range(ZUMA_EH_STATUS, ZUMA_EH_STATUS),
++	regmap_reg_range(ZUMA_ISPFE_STATUS, ZUMA_ISPFE_STATUS),
++	regmap_reg_range(ZUMA_TPU_STATUS, ZUMA_TPU_STATUS),
++	regmap_reg_range(ZUMA_NOCL0_STATUS, ZUMA_NOCL0_STATUS),
++	regmap_reg_range(ZUMA_NOCL1A_STATUS, ZUMA_NOCL1A_STATUS),
++	regmap_reg_range(ZUMA_NOCL1B_STATUS, ZUMA_NOCL1B_STATUS),
++	regmap_reg_range(ZUMA_NOCL2AA_STATUS, ZUMA_NOCL2AA_STATUS),
++	regmap_reg_range(ZUMA_NOCL2AB_STATUS, ZUMA_NOCL2AB_STATUS),
+ 	regmap_reg_range(ZUMA_HSI0_STATUS, ZUMA_HSI0_STATUS),
++	regmap_reg_range(ZUMA_HSI1_STATUS, ZUMA_HSI1_STATUS),
+ 	regmap_reg_range(GS101_RST_STAT, GS101_RST_STAT),
+ };
+ 
+-- 
+2.47.0

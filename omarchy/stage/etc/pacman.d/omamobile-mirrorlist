@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: where [omamobile] comes from (/etc/pacman.conf includes this).
+# Upstream ships this file in the device package (omamobile-device-<codename>);
+# we install no device package, so it is placed by hand.
+# Channels on 2026-12-21: stable and development served the same signed
+# index (53 packages). Users follow stable (docs/RELEASES.md §10, decision 9).
+# Signed by the release key 20567593566EEEE2DD8864608632C8075EB94673
+# (omamobile-keyring), database signature present and valid.
+Server = https://pkgs.omamobile.org/stable/$arch
+#Server = https://pkgs.omamobile.org/development/$arch

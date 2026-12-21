@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# The screen off at the ear during calls (calls/RUNBOOK.md, user service).
+# Not enabled by the stage:
+#   systemctl --user enable --now linuxonpixel-call-screen.service
+[Unit]
+Description=Screen off by proximity during calls
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/linuxonpixel-call-screen
+# A daemon killed with the display off must not leave it dark: the "-"
+# ignores a failure (no session, no kscreen-doctor).
+ExecStopPost=-/usr/bin/kscreen-doctor --dpms on
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

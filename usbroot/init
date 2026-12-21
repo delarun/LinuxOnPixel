@@ -1,0 +1,179 @@
+#!/bin/busybox sh
+# PID 1 начальной системы Pixel 10a: корень берётся с ПК по кабелю USB.
+# Поднимает USB-гаджет (консоль ACM + сеть NCM), сам раздаёт ПК адрес по DHCP,
+# подключает сетевой диск NBD с ПК и передаёт управление /sbin/init с него.
+# Хранилище телефона не трогает вообще: ни одного раздела UFS не монтирует.
+set -u
+bb=/bin/busybox
+export PATH=/bin
+PHONE_IP=10.72.10.2
+HOST_IP=10.72.10.1
+NBD_PORT=10809
+# Только в журнал ядра: запись в /dev/ttyGS0 останавливает init, если на ПК консоль никто не читает.
+say() { printf '<5>usbroot: %s\n' "$*" > /dev/kmsg 2>/dev/null; :; }
+
+$bb mount -t proc -o nosuid,nodev,noexec proc /proc
+$bb mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
+$bb mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev
+$bb mkdir -p /run /newroot /var/lib/misc /sys/kernel/config
+for a in $($bb --list); do [ -e "/bin/$a" ] || $bb ln -s busybox "/bin/$a"; done
+
+model=$(tr -d '\000' < /sys/firmware/devicetree/base/model)
+if [ "$model" = linux,dummy-virt ]; then
+    # Проверка в эмуляторе: убедиться, что образ распаковался и init запустился.
+    printf 'usbroot: init reached PID 1 on %s, release %s\n' "$model" "$(uname -r)" > /dev/console
+    poweroff -f
+fi
+
+# Страховка: если за 40 с ПК не сконфигурировал USB, просим загрузчик (вернёмся в Fastboot).
+( sleep 40
+  for s in /sys/class/udc/*/state; do [ -r "$s" ] && grep -qx configured "$s" && exit 0; done
+  say 'no USB configuration after 40 s, requesting bootloader'
+  /bin/reboot-to bootloader ) &
+
+# «Тёплая» перезагрузка: только с ней загрузчик выполняет просьбу вернуться в Fastboot.
+echo warm > /sys/kernel/reboot/mode 2>/dev/null
+mount -t configfs -o nosuid,nodev,noexec configfs /sys/kernel/config
+g=/sys/kernel/config/usb_gadget/pocket
+mkdir "$g"
+echo 0x1d6b > "$g/idVendor"; echo 0x0104 > "$g/idProduct"
+mkdir "$g/strings/0x409"
+echo 'Pocket Linux' > "$g/strings/0x409/manufacturer"
+echo 'Pocket Linux - Pixel 10a' > "$g/strings/0x409/product"
+echo pocket-stallion > "$g/strings/0x409/serialnumber"
+mkdir -p "$g/configs/c.1/strings/0x409"
+echo 'USB root' > "$g/configs/c.1/strings/0x409/configuration"
+mkdir "$g/functions/acm.GS0" "$g/functions/ncm.usb0"
+# Постоянные адреса, чтобы ПК каждый раз видел один и тот же сетевой интерфейс.
+echo 02:70:6f:63:6b:01 > "$g/functions/ncm.usb0/dev_addr"
+echo 02:70:6f:63:6b:02 > "$g/functions/ncm.usb0/host_addr"
+ln -s "$g/functions/acm.GS0" "$g/configs/c.1/"
+ln -s "$g/functions/ncm.usb0" "$g/configs/c.1/"
+until [ -d /sys/class/udc/11210000.usb ]; do sleep 1; done
+echo 11210000.usb > "$g/UDC"
+say "gadget bound, model $model, release $(uname -r)"
+
+ifname=$(cat "$g/functions/ncm.usb0/ifname")
+ip link set "$ifname" up
+ip addr add "$PHONE_IP/24" dev "$ifname"
+# ПК получает адрес от нас, без шлюза и DNS: его собственная сеть не меняется.
+cat > /run/udhcpd.conf <<CONF
+start $HOST_IP
+end $HOST_IP
+interface $ifname
+max_leases 1
+lease_file /run/udhcpd.leases
+option subnet 255.255.255.0
+option lease 864000
+CONF
+: > /run/udhcpd.leases
+udhcpd -S /run/udhcpd.conf
+
+# Отладочный вход по кабелю на время начальной системы: telnet 10.72.10.2 (только USB-сеть).
+# telnetd нужен devpts, без него он падает на первом же подключении.
+mkdir -p /dev/pts
+mount -t devpts -o gid=5,mode=620 devpts /dev/pts
+telnetd -l /bin/sh -b "$PHONE_IP:23"
+# Пошаговый режим: с параметром usbroot.wait (или файлом-флагом) ждём команды по telnet.
+# Продолжить загрузку: touch /run/go. Вернуться в Fastboot: reboot-to bootloader.
+exec 2>>/run/init.log
+set -x
+insmod /lib/nbd.ko
+[ -b /dev/nbd0 ] || mknod /dev/nbd0 b 43 0
+say 'initramfs ready: telnet 10.72.10.2'
+# С параметром ядра usbroot.wait ждём команды по telnet: touch /run/go.
+if grep -qw usbroot.wait /proc/cmdline; then until [ -e /run/go ]; do sleep 1; done; fi
+
+# Страж хранилища: сначала всё на памяти телефона только для чтения (IMEI, калибровки, данные Android).
+t=0; while [ ! -d /sys/block/sda ] && [ $t -lt 20 ]; do sleep 1; t=$((t+1)); done
+guard_all_ro() { for d in /dev/sd[a-z] /dev/sd[a-z][0-9]*; do [ -b "$d" ] && blockdev --setro "$d"; done; }
+guard_all_ro
+
+# Корень на телефоне: область образа DSU внутри раздела данных Android (userdata, sda34).
+# Android держит её закреплённым файлом и сам читает в обход шифрования; карта блоков лежит в
+# нешифрованном /metadata. Мы используем область, только если ВСЕ проверки сошлись:
+#   1) в /metadata образ DSU есть, состояние disabled, lp_metadata побайтно тот, с которого снята
+#      наша таблица (sha256 в /etc/dsu.sha256): пересозданный или удалённый образ сюда не пройдёт;
+#   2) в начале области лежит наша ext4 с меткой pixel-data и нашим UUID (/etc/dsu.uuid).
+# Запись открывается только для sda34 (и диска sda, без чего раздел не станет записываемым);
+# узел целого диска /dev/sda удаляется, чтобы мимо отображения в него нельзя было писать.
+# При любом несовпадении ничего не меняем и идём на сетевой диск ПК.
+local_root() {
+    [ -s /etc/dsu.table ] && [ -s /etc/dsu.sha256 ] && [ -s /etc/dsu.uuid ] || { say 'local root: no table in the initramfs'; return 1; }
+    grep -qw usbroot.nbd /proc/cmdline && { say 'local root: skipped by usbroot.nbd'; return 1; }
+    [ -e /run/force-nbd ] && { say 'local root: skipped by /run/force-nbd'; return 1; }
+    insmod /lib/f2fs.ko 2>/dev/null; insmod /lib/dm-mod.ko 2>/dev/null
+    t=0; while [ ! -b /dev/sda34 ] && [ $t -lt 20 ]; do sleep 0.5; t=$((t+1)); done
+    [ -b /dev/sda10 ] && [ -b /dev/sda34 ] || { say 'local root: no sda10/sda34'; return 1; }
+    [ "$(sed -n 's/^PARTNAME=//p' /sys/class/block/sda34/uevent)" = userdata ] || { say 'local root: sda34 is not userdata'; return 1; }
+    [ "$(sed -n 's/^PARTNAME=//p' /sys/class/block/sda10/uevent)" = metadata ] || { say 'local root: sda10 is not metadata'; return 1; }
+    mkdir -p /metadata
+    mount -t f2fs -o ro,norecovery /dev/sda10 /metadata || { say 'local root: /metadata does not mount'; return 1; }
+    ok=1
+    [ "$(cat /metadata/gsi/dsu/install_status 2>/dev/null)" = disabled ] || ok=0
+    [ "$(sha256sum < /metadata/gsi/dsu/dsu/lp_metadata 2>/dev/null | cut -c1-64)" = "$(cat /etc/dsu.sha256)" ] || ok=0
+    umount /metadata
+    [ $ok = 1 ] || { say 'local root: the DSU image is not the one this table was made from'; return 1; }
+    blockdev --setrw /dev/sda && blockdev --setrw /dev/sda34 || { guard_all_ro; return 1; }
+    if ! dmsetup create linuxroot --noudevsync --table "$(cat /etc/dsu.table)"; then
+        say 'local root: dmsetup failed'; guard_all_ro; return 1
+    fi
+    dmsetup mknodes --noudevsync 2>/dev/null
+    dev=/dev/mapper/linuxroot
+    if [ ! -b $dev ]; then
+        major=$(awk '$2 == "device-mapper" {print $1}' /proc/devices)
+        minor=$(dmsetup info -c --noheadings -o minor linuxroot | tr -d ' ')
+        mkdir -p /dev/mapper; mknod $dev b "$major" "$minor"
+    fi
+    label=$(dd if=$dev bs=1 skip=1144 count=16 2>/dev/null | tr -d '\000')
+    uuid=$(dd if=$dev bs=1 skip=1128 count=16 2>/dev/null | od -An -v -tx1 | tr -d ' \n')
+    if [ "$label" != pixel-data ] || [ "$uuid" != "$(cat /etc/dsu.uuid)" ]; then
+        say "local root: wrong filesystem in the area (label $label)"; dmsetup remove --noudevsync linuxroot; guard_all_ro; return 1
+    fi
+    if ! mount -t ext4 -o rw,noatime,nodiscard $dev /newroot; then
+        say 'local root: mount failed'; dmsetup remove --noudevsync linuxroot; guard_all_ro; return 1
+    fi
+    if [ ! -x /newroot/sbin/init ] && [ ! -L /newroot/sbin/init ]; then
+        say 'local root: no system on it yet'; umount /newroot; dmsetup remove --noudevsync linuxroot; guard_all_ro; return 1
+    fi
+    rm -f /dev/sda
+    return 0
+}
+
+if local_root; then
+    say 'root: DSU area on the phone (no cable needed)'
+    rw_ok='sda sda34'
+else
+    # nbd-client из busybox сам уходит в фон, а новый запуск сбрасывает прежнее подключение.
+    # Поэтому: один запуск, затем до 15 с ждём размер диска; при неудаче отключаем и повторяем.
+    disk_size() { cat /sys/block/nbd0/size 2>/dev/null || echo 0; }
+    until [ "$(disk_size)" -gt 0 ]; do
+        nbd-client "$HOST_IP" "$NBD_PORT" /dev/nbd0 >>/run/nbd.err 2>&1 </dev/null &
+        t=0
+        while [ $t -lt 30 ] && [ "$(disk_size)" -le 0 ]; do sleep 0.5; t=$((t+1)); done
+        [ "$(disk_size)" -gt 0 ] && break
+        say "waiting for the PC to serve the root disk at $HOST_IP:$NBD_PORT"
+        nbd-client -d /dev/nbd0 >/dev/null 2>&1
+        killall nbd-client 2>/dev/null
+        sleep 2
+    done
+    say 'root: network disk from the PC'
+    if ! mount -t ext4 -o rw,noatime /dev/nbd0 /newroot; then
+        say 'mounting the root disk failed; staying in the initramfs'
+        while :; do sleep 3600; done
+    fi
+    [ -x /newroot/sbin/init ] || [ -L /newroot/sbin/init ] || { say 'no /sbin/init on the root disk'; while :; do sleep 3600; done; }
+    rw_ok=''
+fi
+# Последняя проверка стража: записываемым может остаться только разрешённое выше.
+open=$(for r in /sys/block/sd*/ro /sys/block/sd*/sd*/ro; do
+    [ -r "$r" ] && [ "$(cat "$r")" = 0 ] || continue
+    n=$(basename "$(dirname "$r")"); case " $rw_ok " in *" $n "*) continue ;; esac; echo "$n"; done)
+if [ -n "$open" ]; then
+    say "storage writable outside the allow-list: $(echo $open | cut -c1-200); staying in the initramfs"
+    while :; do sleep 3600; done
+fi
+say "storage guard: read-only except: ${rw_ok:-nothing}"
+say 'switching to the root disk'
+mount --move /proc /newroot/proc; mount --move /sys /newroot/sys; mount --move /dev /newroot/dev
+exec switch_root /newroot /sbin/init

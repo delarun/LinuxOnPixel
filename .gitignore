@@ -1,0 +1,41 @@
+# Чужие исходники, образы и сборки: скачиваются или собираются заново
+/upstream/
+/vm/state/
+/factory/
+/build/
+# Данные конкретного телефона (IMEI, калибровки, копии служебных разделов)
+/private/
+/dualboot/phone/
+/usbroot/dsu/
+/modem/logs/
+# Закрытые файлы производителя и собранные деревья с ними
+/modem/stage/
+/modem/work/
+/audio/stage/
+# Скачанные сторонние исходники и рабочие копии агентов
+/dualboot/src/
+/dualboot/work/
+/userdata-port/ref/
+/userdata-port/work/
+/omarchy/src/
+/deep-sleep/ref/
+/deep-sleep/work/
+/wifi-sleep/ref/
+/wifi-sleep/work/
+/statusbar/ref/
+# Результаты сборки
+*/out/
+*.ko
+*.o
+*.mod
+*.mod.c
+*.cmd
+*.dtb
+*.dtbo
+*.img
+Module.symvers
+modules.order
+.tmp_versions/
+__pycache__/
+*.pyc
+/audio/files/firmware/*.bin

@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel, SKELETON (not built yet): the Pixel 10a device package for OUR
+# phone, which shares its storage with Android (Android on slot A and in
+# userdata, Linux root in the DSU area through dm-linear).
+# Base: the PR tree's omamobile-device-stallion 0.1.15
+# (build/cache/ubuntu-mobile/sources/omamobile-c47c6621…/packages/omamobile-device-stallion),
+# taken as a source directory, minus what must not run here, plus our deltas.
+# provides/conflicts as the project's device packages, so [omamobile]'s
+# omamobile-modem (needs omamobile-modem-policy) and omamobile-sitd-policy
+# users are satisfied, and no other device package can come in.
+#
+# Taken from the PR package unchanged (_pr_keep below): modem start policy
+# (omamobile-stallion-modem-boot/-svc, 10-stallion-no-start, 10-device-modem,
+# modem-sit.conf.d/50-stallion.conf, profiles/modem-svc.conf), AoC start,
+# speaker tuning unit, sleep.conf.d (s2idle only), reboot watchdog, storage
+# guard rule 10-omamobile-storage.rules, sleep-watchdog drop-in, sleep hooks
+# (cpuidle, nfc, wifi), bt-addr, torch/feedbackd/dma-heap/charger rules,
+# usb gadget network, shell-env.d/40-stallion-screen.conf, device.conf,
+# the uwsm graphics env (replaced by ours, see below).
+#
+# Left OUT on purpose:
+#   omamobile-stallion-trusty.service, -trusty-start  Trusty/RPMB is Android's (dualboot B.3)
+#   modprobe.d/omamobile-stallion-guards.conf          blacklists panthor, gs_decon, brcmfmac…:
+#   omamobile-stallion-graphics.service/-start,        our boot loads them by autoload today;
+#   display-manager.service.d/10-omamobile-stallion    take these only together, after a test
+#   etc/omamobile-mirrorlist                           written by us (stable channel), not a backup= fight
+#   omamobile-setup-system                             hostname/locale belong to us
+#   C tools (reboot-to, stallion-tcpc-switch,          need an aarch64 compiler: add later,
+#   stallion-speaker-tuning)                           built on the phone (makepkg) or under qemu
+# Kept from the PR but worth a look: modprobe.d/omamobile-stallion-fingerprint.conf
+# (blacklist sg and goodix_fp: protects the read-only guard; keep it).
+#
+# Our deltas (from this repository, now hand-placed):
+#   usr/lib/udev/rules.d/10-linuxonpixel-ufs-ro.rules   UFS read-only except userdata/sda (DSU)
+#   usr/lib/systemd/system/linuxonpixel-ufs-guard.service, usr/lib/linuxonpixel/ufs-guard
+#   usr/lib/modprobe.d/linuxonpixel-modem.conf, usr/lib/linuxonpixel/{modem-preflight,modem-props,nv-check}
+#   usr/lib/tmpfiles.d/linuxonpixel-gpu-min-freq.conf    (rootfs/etc/tmpfiles.d/pixel-gpu-min-freq.conf:
+#                                                         467 MHz floor; replaces the PR's 419 MHz udev rule)
+#   usr/lib/modprobe.d/linuxonpixel-display.conf         (rootfs/etc/modprobe.d/pixel-display.conf: allow_tx=1)
+#   usr/lib/systemd/sleep.conf.d/20-linuxonpixel-nosleep.conf  AllowSuspend=no until sleep works
+#                                                         (instead of masking sleep.target by hand)
+#   usr/share/uwsm/env.d/90-linuxonpixel-stallion        (omarchy/stage: AQ_DRM_DEVICES by driver)
+# NOT in the package: the initramfs (usbroot/init with the DSU dm-linear root
+# and dsu.table/sha256/uuid) and vendor_kernel_boot: flashed by hand
+# (kbuild/build-usbroot) under the slot rules, never by a pacman hook.
+# Google's firmware (Wi-Fi, AoC, ti_sp_tuning) never goes into a package:
+# /usr/lib/firmware/updates stays extracted by tools/extract-vendor-firmware.
+pkgname=linuxonpixel-device-stallion
+_pr="$startdir/../../../build/cache/ubuntu-mobile/sources/omamobile-c47c6621f1793e735e4f6627f407bcb9c1184b6a/packages/omamobile-device-stallion"
+_lop="$startdir/../../.."
+pkgver=0.1.15.1
+pkgrel=1
+pkgdesc="LinuxOnPixel: Pixel 10a (stallion) support for a phone that keeps Android (DSU root, UFS guard)"
+arch=(aarch64)
+license=(MIT)
+depends=(bash systemd kmod bluez-utils linux-firmware-ti)
+provides=(omamobile-device omamobile-modem-policy omamobile-sitd-policy "omamobile-device-stallion=$pkgver")
+conflicts=(omamobile-device omamobile-device-stallion 'omamobile-modem-sit<0.3.51')
+
+package() {
+  local f
+  # 1. the PR package's own install into a scratch tree (no C tools: empty build dir)
+  mkdir -p "$srcdir/nobuild" && : > "$srcdir/nobuild/reboot-to" && : > "$srcdir/nobuild/stallion-tcpc-switch" \
+    && : > "$srcdir/nobuild/stallion-speaker-tuning"
+  "$_pr/install" "$pkgdir" "$srcdir/nobuild"
+  # 2. drop what must not run on a shared phone or what we do differently
+  rm -f "$pkgdir"/usr/bin/{reboot-to,stallion-tcpc-switch,stallion-speaker-tuning} \
+        "$pkgdir"/usr/bin/omamobile-stallion-trusty-start "$pkgdir"/usr/lib/systemd/system/omamobile-stallion-trusty.service \
+        "$pkgdir"/usr/lib/modprobe.d/omamobile-stallion-guards.conf \
+        "$pkgdir"/usr/bin/omamobile-stallion-graphics-start "$pkgdir"/usr/lib/systemd/system/omamobile-stallion-graphics.service \
+        "$pkgdir"/usr/lib/systemd/system/display-manager.service.d/10-omamobile-stallion.conf \
+        "$pkgdir"/usr/lib/udev/rules.d/70-omamobile-stallion-gpu-floor.rules \
+        "$pkgdir"/usr/share/uwsm/env.d/omamobile-stallion-graphics \
+        "$pkgdir"/usr/bin/omamobile-setup-system "$pkgdir"/etc/pacman.d/omamobile-mirrorlist
+  find "$pkgdir" -type l -xtype l -delete      # wants links left pointing at removed units
+  # 3. our deltas
+  install -Dm644 "$_lop/modem/stage/usr/lib/udev/rules.d/10-linuxonpixel-ufs-ro.rules" -t "$pkgdir/usr/lib/udev/rules.d/"
+  install -Dm644 "$_lop/modem/stage/usr/lib/systemd/system/linuxonpixel-ufs-guard.service" -t "$pkgdir/usr/lib/systemd/system/"
+  for f in ufs-guard modem-preflight modem-props nv-check; do
+    install -Dm755 "$_lop/modem/stage/usr/lib/linuxonpixel/$f" "$pkgdir/usr/lib/linuxonpixel/$f"
+  done
+  install -Dm644 "$_lop/modem/stage/usr/lib/modprobe.d/linuxonpixel-modem.conf" -t "$pkgdir/usr/lib/modprobe.d/"
+  install -Dm644 "$_lop/rootfs/etc/tmpfiles.d/pixel-gpu-min-freq.conf" "$pkgdir/usr/lib/tmpfiles.d/linuxonpixel-gpu-min-freq.conf"
+  install -Dm644 "$_lop/rootfs/etc/modprobe.d/pixel-display.conf" "$pkgdir/usr/lib/modprobe.d/linuxonpixel-display.conf"
+  install -Dm644 "$_lop/omarchy/stage/usr/share/uwsm/env.d/90-linuxonpixel-stallion" -t "$pkgdir/usr/share/uwsm/env.d/"
+  install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/sleep.conf.d/20-linuxonpixel-nosleep.conf" <<'CONF'
+# LinuxOnPixel: no system sleep until it works on this phone (root on DSU,
+# modem up); replaces the hand-made masks of sleep.target and friends.
+[Sleep]
+AllowSuspend=no
+AllowHibernation=no
+AllowSuspendThenHibernate=no
+AllowHybridSleep=no
+CONF
+  # the ufs-guard unit's wants link, as on the phone today (check the unit's [Install])
+  install -d "$pkgdir/usr/lib/systemd/system/sysinit.target.wants"
+  ln -sfn ../linuxonpixel-ufs-guard.service "$pkgdir/usr/lib/systemd/system/sysinit.target.wants/linuxonpixel-ufs-guard.service"
+}

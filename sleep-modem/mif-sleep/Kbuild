@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Out-of-tree Kbuild for zumapro-mif-sleep.ko (Step 2 of sleep-modem/REPORT.md).
+obj-m += zumapro-mif-sleep.o

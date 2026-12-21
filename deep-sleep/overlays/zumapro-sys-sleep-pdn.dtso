@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * zumapro-sys-sleep-pdn.dtso - Device Tree overlay for Pixel 10a (stallion)
+ * SYS_SLEEP (deep) groundwork (Stage 2 of deep-sleep/REPORT.md).
+ *
+ * What this adds:
+ *   1. pmu_intr_gen: syscon@15470000 (0x2000 bytes) under &soc, matching
+ *      Google's flexpmu_cal_p2vmap_zuma.h / flexpmu_cal_system_zuma.h
+ *      (GRP1/GRP2/GRP4/GRP27/GRP31 used by enter_sleep/exit_sleep/early_sleep).
+ *   2. Power-down hold states (samsung,pin-con-pdn = EXYNOS_PIN_PDN_PREV,
+ *      samsung,pin-pud-pdn = EXYNOS_PIN_PULL_NONE) for critical non-alive
+ *      output/latch pins that would otherwise drop when PERIC0/PERIC1 power
+ *      down in SYS_SLEEP:
+ *        - Bluetooth BLE_DBO latch (gpp24-3, &bt_ble_dbo)
+ *        - S5400 modem 8 AP2CP lines (gpp8-3, gpp12-2/3, gpp16-0..3, gpp21-6)
+ *          (same pin groups as sleep-modem/overlays/modem-pdn-pins.dtso;
+ *           do not apply both overlays simultaneously).
+ *
+ * Derived from Google's GPL-2.0-only kernel & device trees
+ * (android-gs-tegu-6.1-android16, stock-0.dts, zumapro-board-cp-s5400-sit.dtsi).
+ *
+ * Note: Samsung pinctrl reads pin groups only at probe, so this overlay must
+ * be merged into the DTB via fdtoverlay before boot.
+ *
+ * Verification status:
+ *   Preprocessed with cpp, compiled with dtc -@, and applied with fdtoverlay
+ *   onto a copy of out-stallion/stallion/stallion-overlaid.dtb. Not yet run
+ *   on phone hardware.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <exynos/exynos-pinctrl.h>
+
+&soc {
+	pmu_intr_gen: syscon@15470000 {
+		compatible = "google,zumapro-pmu-intr-gen", "syscon";
+		reg = <0x0 0x15470000 0x2000>;
+	};
+};
+
+&bt_ble_dbo {
+	samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+	samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_NONE>;
+};
+
+&pinctrl_peric0 {
+	s5400_ap2cp_peric0_pdn: s5400-ap2cp-peric0-pdn-pins {
+		samsung,pins = "gpp8-3", "gpp12-2", "gpp12-3",
+			       "gpp16-0", "gpp16-1", "gpp16-2", "gpp16-3";
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&pinctrl_peric1 {
+	s5400_ap2cp_peric1_pdn: s5400-ap2cp-peric1-pdn-pins {
+		samsung,pins = "gpp21-6";
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&{/cpif} {
+	pinctrl-names = "default";
+	pinctrl-0 = <&s5400_ap2cp_peric0_pdn>, <&s5400_ap2cp_peric1_pdn>;
+};

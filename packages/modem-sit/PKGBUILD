@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# NOTICE: copied from omamobile packages/omamobile-modem-sit at upstream commit
+# 84262924e1a78720be1d6cce61fb905ad8576eee (2026-12-19), then extended for
+# circuit-switched calls, SMS and USSD over 2G/3G ([network] voice = cs).
+# Maintainer: Derek Ross <derekross@gmail.com>
+pkgname=omamobile-modem-sit
+pkgver=$(cat "${startdir:-.}/version")
+pkgrel=1
+pkgdesc="Omamobile SIT RIL for the Pixel 7 Pro's S5300: LTE registration, IMS calls and SMS, cellular data on rmnet0"
+arch=(aarch64)
+url="https://github.com/omamobile/omamobile"
+license=(MIT)
+# mobile-broadband-provider-info: the carrier database the automatic APN
+# reads (GNOME, CC-PDDC; arch "any", NetworkManager already pulls it in).
+# polkit: the Mobile network page's helper runs through pkexec.
+depends=(python iproute2 iputils systemd alsa-lib alsa-utils 'omamobile-modem>=0.1.11' omamobile-sitd-policy
+         mobile-broadband-provider-info polkit)
+# lpac: omamobile-esim, the eSIM's profiles (download, enable, delete).
+optdepends=('lpac: eSIM profiles with omamobile-esim')
+backup=(etc/omamobile/modem-sit.conf)
+install=omamobile-modem-sit.install
+
+check() {
+  "$startdir/test/all"
+}
+
+package() {
+  "$startdir/install" "$pkgdir"
+}

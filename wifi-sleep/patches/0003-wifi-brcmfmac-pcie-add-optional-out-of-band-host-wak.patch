@@ -1,0 +1,148 @@
+From 67351d99cc6512445d6a377dc1a4d2874a692577 Mon Sep 17 00:00:00 2001
+From: LinuxOnPixel <linuxonpixel@localhost>
+Date: Mon, 21 Dec 2026 19:47:43 +0400
+Subject: [PATCH 3/3] wifi: brcmfmac: pcie: add optional out-of-band host-wake
+ IRQ
+
+Mobile platforms such as the Pixel 10a (zumapro/BCM4383) wake the host
+AP from s2idle/SYS_SLEEP using a dedicated out-of-band GPIO interrupt
+(WL_HOST_WAKE on gpa5-3, GIC SPI 63) rather than PCIe PME#.
+
+Look up an optional named 'host-wake' interrupt on the PCIe device DT
+node, treat its presence as wowl_supported, arm enable_irq() and
+enable_irq_wake() when entering D3 with WoWLAN enabled, report
+pm_wakeup_event() in the ISR, and disarm on resume.
+---
+ .../broadcom/brcm80211/brcmfmac/pcie.c        | 67 ++++++++++++++++++-
+ 1 file changed, 66 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+index 3c91f09..c7882fe 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -20,6 +20,8 @@
+ #include <linux/iopoll.h>
+ #include <linux/random.h>
+ #include <linux/of.h>
++#include <linux/of_irq.h>
++#include <linux/pm_wakeup.h>
+ #include <linux/of_reserved_mem.h>
+ #include <linux/swiotlb.h>
+ #include <linux/unaligned.h>
+@@ -425,6 +427,9 @@ struct brcmf_pciedev_info {
+ 	bool irq_allocated;
+ 	bool wowl_enabled;
+ 	bool no_d3_set;
++	int oob_wake_irq;
++	bool oob_wake_armed;
++	atomic_t oob_wake_count;
+ 	u8 dma_idx_sz;
+ 	void *idxbuf;
+ 	u32 idxbuf_sz;
+@@ -2105,6 +2110,15 @@ static int brcmf_pcie_rx_ctlpkt(struct device *dev, unsigned char *msg,
+ }
+ 
+ 
++static irqreturn_t brcmf_pcie_oob_wake_isr(int irq, void *data)
++{
++	struct brcmf_pciedev_info *devinfo = data;
++
++	atomic_inc(&devinfo->oob_wake_count);
++	pm_wakeup_event(&devinfo->pdev->dev, 0);
++	return IRQ_HANDLED;
++}
++
+ static void brcmf_pcie_wowl_config(struct device *dev, bool enabled)
+ {
+ 	struct brcmf_bus *bus_if = dev_get_drvdata(dev);
+@@ -3408,7 +3422,28 @@ brcmf_pcie_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+ 	bus->ops = &brcmf_pcie_bus_ops;
+ 	bus->proto_type = BRCMF_PROTO_MSGBUF;
+ 	bus->chip = devinfo->coreid;
+-	bus->wowl_supported = pci_pme_capable(pdev, PCI_D3hot);
++	devinfo->oob_wake_irq = of_irq_get_byname(pdev->dev.of_node, "host-wake");
++	if (devinfo->oob_wake_irq > 0) {
++		ret = request_irq(devinfo->oob_wake_irq,
++				  brcmf_pcie_oob_wake_isr,
++				  IRQF_TRIGGER_RISING | IRQF_NO_AUTOEN,
++				  "brcmfmac-host-wake", devinfo);
++		if (ret) {
++			dev_warn(&pdev->dev,
++				 "failed to request host-wake IRQ %d: %d\n",
++				 devinfo->oob_wake_irq, ret);
++			devinfo->oob_wake_irq = 0;
++		} else {
++			device_init_wakeup(&pdev->dev, true);
++			dev_info(&pdev->dev,
++				 "registered OOB host-wake IRQ %d\n",
++				 devinfo->oob_wake_irq);
++		}
++	} else {
++		devinfo->oob_wake_irq = 0;
++	}
++	bus->wowl_supported = pci_pme_capable(pdev, PCI_D3hot) ||
++			      devinfo->oob_wake_irq > 0;
+ 	bus->fwvid = drvdata[id->driver_data].vendor;
+ 	devinfo->fwseed = drvdata[id->driver_data].fw_seed;
+ 	dev_set_drvdata(&pdev->dev, bus);
+@@ -3453,6 +3488,10 @@ brcmf_pcie_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+ fail_brcmf:
+ 	brcmf_free(&devinfo->pdev->dev);
+ fail_bus:
++	if (devinfo->oob_wake_irq > 0) {
++		free_irq(devinfo->oob_wake_irq, devinfo);
++		devinfo->oob_wake_irq = 0;
++	}
+ 	kfree(bus->msgbuf);
+ 	kfree(bus);
+ fail:
+@@ -3502,6 +3541,15 @@ brcmf_pcie_remove(struct pci_dev *pdev)
+ 	kfree(bus->msgbuf);
+ 	kfree(bus);
+ 
++	if (devinfo->oob_wake_irq > 0) {
++		if (devinfo->oob_wake_armed) {
++			disable_irq_wake(devinfo->oob_wake_irq);
++			disable_irq(devinfo->oob_wake_irq);
++			devinfo->oob_wake_armed = false;
++		}
++		free_irq(devinfo->oob_wake_irq, devinfo);
++		devinfo->oob_wake_irq = 0;
++	}
+ 	brcmf_pcie_db7_trap(devinfo);
+ 	brcmf_pcie_release_irq(devinfo);
+ 	brcmf_pcie_release_scratchbuffers(devinfo);
+@@ -3612,6 +3660,15 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+ 			       brcmf_pcie_read_reg32(devinfo,
+ 						     devinfo->reginfo->mailboxint));
+ 
++	if (devinfo->wowl_enabled && devinfo->oob_wake_irq > 0 &&
++	    !devinfo->oob_wake_armed) {
++		enable_irq(devinfo->oob_wake_irq);
++		if (!enable_irq_wake(devinfo->oob_wake_irq))
++			devinfo->oob_wake_armed = true;
++		else
++			disable_irq(devinfo->oob_wake_irq);
++	}
++
+ 	return 0;
+ }
+ 
+@@ -3631,6 +3688,14 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+ 	devinfo = bus->bus_priv.pcie->devinfo;
+ 	brcmf_dbg(PCIE, "Enter, dev=%p, bus=%p\n", dev, bus);
+ 
++	if (devinfo->oob_wake_armed) {
++		disable_irq_wake(devinfo->oob_wake_irq);
++		disable_irq(devinfo->oob_wake_irq);
++		devinfo->oob_wake_armed = false;
++		dev_dbg(dev, "oob host-wake count=%d\n",
++			atomic_read(&devinfo->oob_wake_count));
++	}
++
+ 	/*
+ 	 * Restore vendor BAR0/BAR1 windows before probing device registers:
+ 	 * pci_restore_state() does not restore config offsets 0x80/0x84, and
+-- 
+2.56.0
+

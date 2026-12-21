@@ -1,0 +1,64 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: choose which shell the phone logs into, Plasma Mobile (user
+# alarm) or Omarchy with the omamobile-shell phone profile (user oma).
+# It only swaps SDDM's autologin user and session:
+#   /etc/linuxonpixel/shells/<name>.conf -> /etc/sddm.conf.d/90-linuxonpixel-autologin.conf
+# and restarts SDDM, which ends the running graphical session (SSH sessions
+# stay). Nothing else changes: both shells stay installed.
+#   switch-shell plasma|omarchy [--no-restart]
+#   switch-shell status
+# Root only.
+set -euo pipefail
+shells=/etc/linuxonpixel/shells
+active=/etc/sddm.conf.d/90-linuxonpixel-autologin.conf
+
+session_ok() {   # $1 session id as SDDM's Session= gives it
+  local s=${1%.desktop}.desktop dir
+  for dir in /usr/local/share/wayland-sessions /usr/share/wayland-sessions; do
+    [[ -f $dir/$s ]] && return 0
+  done
+  return 1
+}
+value() { sed -n "s/^$2=//p" "$1" | tail -n1; }
+
+status() {
+  local f
+  echo "autologin files SDDM reads (last one wins):"
+  for f in /usr/lib/sddm/sddm.conf.d/*.conf /etc/sddm.conf.d/*.conf /etc/sddm.conf; do
+    [[ -f $f ]] || continue
+    grep -q '^\[Autologin\]' "$f" && echo "  $f: User=$(value "$f" User) Session=$(value "$f" Session)"
+  done
+  echo "graphical sessions now:"
+  loginctl list-sessions --no-legend 2>/dev/null | while read -r id _ user seat _; do
+    [[ -n $seat ]] || continue
+    echo "  $id $user $(loginctl show-session "$id" -p Type --value) $(loginctl show-session "$id" -p Desktop --value)"
+  done
+}
+
+[[ $(id -u) == 0 ]] || { echo "switch-shell: run as root" >&2; exit 1; }
+case ${1:-} in
+  status) status; exit 0 ;;
+  plasma|omarchy) name=$1 ;;
+  *) echo "usage: switch-shell plasma|omarchy [--no-restart] | status" >&2; exit 2 ;;
+esac
+src=$shells/$name.conf
+[[ -f $src ]] || { echo "switch-shell: no $src" >&2; exit 1; }
+user=$(value "$src" User) session=$(value "$src" Session)
+id "$user" >/dev/null 2>&1 || { echo "switch-shell: no user $user (oma-user-setup not run?)" >&2; exit 1; }
+session_ok "$session" || { echo "switch-shell: no wayland session $session" >&2; exit 1; }
+if [[ -f /etc/sddm.conf ]] && grep -q '^\[Autologin\]' /etc/sddm.conf; then
+  echo "switch-shell: /etc/sddm.conf has its own [Autologin], which SDDM reads last; remove it first" >&2
+  exit 1
+fi
+
+install -d /etc/sddm.conf.d
+tmp=$(mktemp /etc/sddm.conf.d/.90-linuxonpixel-autologin.XXXXXX)
+cp -- "$src" "$tmp" && chmod 644 "$tmp" && mv -f -- "$tmp" "$active"
+echo "switch-shell: autologin is now $user / $session"
+if [[ ${2:-} == --no-restart ]]; then
+  echo "switch-shell: SDDM not restarted; takes effect at the next boot or 'systemctl restart sddm'"
+else
+  echo "switch-shell: restarting SDDM (the current graphical session ends)"
+  systemctl restart sddm.service
+fi

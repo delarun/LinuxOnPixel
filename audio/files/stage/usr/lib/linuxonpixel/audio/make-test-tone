@@ -1,0 +1,59 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MIT
+"""LinuxOnPixel: a short sine test tone for the Pixel 10a's speakers
+(audio/RUNBOOK.md), as a 48 kHz, 16-bit stereo WAV, with hard limits:
+never above -20 dBFS, never longer than 3 s, 20 ms fades at both ends.
+Raw ALSA playback (aplay) bypasses PipeWire's speaker ceiling, so the
+level of these files is the only limit there.
+
+  make-test-tone OUT.wav [--dbfs -30] [--seconds 1] [--freq 440]
+                         [--channel both|left|right]
+
+left = the top speaker (Top-tas2572RCA1.bin, slot 0), right = the bottom one.
+"""
+import argparse
+import math
+import struct
+import sys
+import wave
+
+MAX_DBFS = -20.0
+MAX_SECONDS = 3.0
+RATE = 48000
+FADE = 0.020
+
+
+def main():
+    p = argparse.ArgumentParser(description='capped speaker test tone')
+    p.add_argument('out')
+    p.add_argument('--dbfs', type=float, default=-30.0)
+    p.add_argument('--seconds', type=float, default=1.0)
+    p.add_argument('--freq', type=float, default=440.0)
+    p.add_argument('--channel', choices=('both', 'left', 'right'), default='both')
+    a = p.parse_args()
+    if not a.dbfs <= MAX_DBFS:
+        sys.exit(f'refused: {a.dbfs} dBFS is above the {MAX_DBFS} dBFS limit')
+    if not 0.1 <= a.seconds <= MAX_SECONDS:
+        sys.exit(f'refused: length must be 0.1 to {MAX_SECONDS} s')
+    if not 100 <= a.freq <= 8000:
+        sys.exit('refused: frequency must be 100 to 8000 Hz')
+    amp = 32767 * 10 ** (a.dbfs / 20)
+    n = int(RATE * a.seconds)
+    fade = int(RATE * FADE)
+    frames = bytearray()
+    for i in range(n):
+        g = min(1.0, i / fade, (n - 1 - i) / fade)
+        s = int(round(amp * g * math.sin(2 * math.pi * a.freq * i / RATE)))
+        left = s if a.channel in ('both', 'left') else 0
+        right = s if a.channel in ('both', 'right') else 0
+        frames += struct.pack('<hh', left, right)
+    with wave.open(a.out, 'wb') as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(bytes(frames))
+    print(f'{a.out}: {a.freq:g} Hz, {a.dbfs:g} dBFS, {a.seconds:g} s, {a.channel}')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,43 @@
+# Kernel configuration fragment for Pixel 10a (stallion / zumapro)
+# Android encrypted userdata access (metadata encryption + FBE v2 + Titan M2).
+#
+# Apply on top of out-stallion/.config with scripts/kconfig/merge_config.sh
+# after applying patches/0001..0004.
+
+# --- GSA core & Trusty IPC ---
+# Built-in so built-in ufs-exynos (CONFIG_SCSI_UFS_EXYNOS=y) can call GSA KDN
+# symbols directly. Alternative: keep TRUSTY/GOOGLE_GSA as =m and change
+# CONFIG_SCSI_UFS_EXYNOS=m (requires loading gsa.ko + ufs-exynos.ko in initramfs).
+CONFIG_TRUSTY=y
+CONFIG_TRUSTY_VIRTIO=y
+CONFIG_TRUSTY_VIRTIO_IPC=y
+CONFIG_GOOGLE_GSA=y
+CONFIG_GOOGLE_GSA_TRUSTY=y
+CONFIG_GOOGLE_GSA_GSC=m
+
+# --- UFS Exynos KDN hardware-wrapped keys ---
+CONFIG_SCSI_UFS_CRYPTO=y
+CONFIG_SCSI_UFS_EXYNOS_KDN=y
+
+# --- Device-mapper default-key (metadata encryption) & blk-crypto ---
+CONFIG_BLK_DEV_DM=m
+CONFIG_BLK_INLINE_ENCRYPTION=y
+CONFIG_BLK_INLINE_ENCRYPTION_FALLBACK=y
+CONFIG_DM_DEFAULT_KEY=m
+
+# --- FBE v2 (AES-256-XTS contents, AES-256-HCTR2 filenames, inlinecrypt) ---
+CONFIG_FS_ENCRYPTION=y
+CONFIG_FS_ENCRYPTION_INLINE_CRYPT=y
+CONFIG_CRYPTO_HCTR2=y
+CONFIG_CRYPTO_XCTR=y
+
+# --- F2FS features used on Android /data ---
+CONFIG_UNICODE=y
+CONFIG_F2FS_FS_COMPRESSION=y
+CONFIG_F2FS_FS_LZ4=y
+CONFIG_F2FS_FS_LZ4HC=y
+CONFIG_F2FS_FS_ZSTD=y
+CONFIG_F2FS_FS_LZO=y
+CONFIG_F2FS_FS_LZORLE=y
+CONFIG_F2FS_FS_SECURITY=y
+CONFIG_FS_VERITY=y

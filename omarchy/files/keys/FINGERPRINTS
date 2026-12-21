@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: the pacman signing keys for the two added repositories.
+# Checked on the PC on 2026-12-21 in a throwaway GNUPGHOME:
+#   omamobile.gpg  = packages/omamobile-keyring/omamobile.gpg from the omamobile
+#                    tree (2026-12-19); omamobile-keyring-20261026-1, omarchy-4.5.0-3,
+#                    omarchy-settings-4.5.0-3 and the [omamobile] index (omamobile.db.sig)
+#                    all VALIDSIG by 20567593566EEEE2DD8864608632C8075EB94673.
+#   omarchy.gpg    = usr/share/pacman/keyrings/omarchy.gpg from omarchy-keyring-20261203-2,
+#                    whose .sig and quickshell-0.3.2.r7.g2b4501a-15's .sig are VALIDSIG by
+#                    40DFB630FF42BCFFB047046CF0134EE680CAC571 (the key Omamobile pins in
+#                    tools/lib/alarm.sh, fetched from keyserver.ubuntu.com).
+# Primary keys to locally sign on the phone (pacman-key --lsign-key):
+# omamobile (both trusted by omamobile-keyring's omamobile-trusted):
+20567593566EEEE2DD8864608632C8075EB94673
+6C84FE3D240709E70E27CC94B301F5EA62B249FE
+# omarchy (both in omarchy-keyring's omarchy-trusted):
+40DFB630FF42BCFFB047046CF0134EE680CAC571
+0C370F6E842C95CE724A651F8421F6BC798B6132
+# sha256 of the key files:
+# e36e8b45dc421382b6d15a588d0a93b92f4a22cff057becb0b05720c1e411005  omamobile.gpg
+# 9f8c649ef5cf9326d276f74383d4811c08cf91f4a3eb6748f7eb8cd7ba645989  omarchy.gpg

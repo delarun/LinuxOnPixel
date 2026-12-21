@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Pixel 10a (stallion / zumapro) Wi-Fi sleep DT overlay for brcmfmac Patches 0001..0003.
+ *
+ * Adds:
+ *   1. WL_HOST_WAKE pinmux (gpa5-3, EINT, pull-down, PDN hold) matching Google's
+ *      zuma-tegu-wlan.dtsi:12-20.
+ *   2. WL_REG_ON pinmux (gph3-4, output, no-pull, pin-con-pdn = PREV) matching
+ *      zuma-tegu-wlan.dtsi:24-31 so WL_REG_ON stays high even in deep SYS_SLEEP.
+ *   3. Named 'host-wake' interrupt (<&gpa5 3 IRQ_TYPE_EDGE_RISING>, GIC SPI 63)
+ *      on the BCM4383 PCIe child node wifi@0,0 for brcmfmac Patch 0003.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/pinctrl/samsung.h>
+
+&pinctrl_far_alive {
+	wlan_host_wake_pins: wlan-host-wake-pins {
+		samsung,pins = "gpa5-3";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_DOWN>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_DOWN>;
+	};
+};
+
+&pinctrl_hsi2 {
+	wlan_reg_on_pins: wlan-reg-on-pins {
+		samsung,pins = "gph3-4";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_OUTPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&wlan_reg_on {
+	pinctrl-names = "default";
+	pinctrl-0 = <&wlan_reg_on_pins>;
+};
+
+&pcie_1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pcie1_clkreq>, <&pcie1_perst>, <&wlan_host_wake_pins>;
+
+	pcie@0,0 {
+		wifi@0,0 {
+			interrupts-extended = <&gpa5 3 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "host-wake";
+		};
+	};
+};

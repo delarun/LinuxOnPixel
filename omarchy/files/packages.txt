@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: what to install for the Omarchy phone shell, one per line,
+# installed with:  pacman -S --needed $(grep -v '^#' packages.txt)
+# A repo/ prefix pins where the package comes from, where repository order
+# alone would pick the wrong one. Versions as of 2026-12-21: packages-verified.tsv.
+# Not here on purpose: packages-never.txt.
+
+# keyrings (bootstrap first, RUNBOOK step 4)
+omamobile/omamobile-keyring
+omarchy/omarchy-keyring
+
+# Omarchy 4.5.0-3, held by [omamobile] (rootfs/packages.pinned: the version
+# Omamobile's patch series was checked against; [omarchy] has 4.6.1)
+omamobile/omarchy
+omamobile/omarchy-settings
+
+# compositor and shell runtime
+# [omamobile]'s aquamarine 0.16.0-1 needs libdisplay-info.so=3, but Arch
+# Linux ARM has moved to libdisplay-info 0.4 (so=4, which KWin uses):
+# Arch Linux ARM's own 0.16.0-2 provides the same libaquamarine.so=15.
+extra/aquamarine
+# Omamobile's Hyprland 0.57.0 with the DPMS-retry, rotation-hold and
+# lock-surface patches (built against hyprgraphics so=7, which ALARM has)
+omamobile/hyprland
+# Omarchy's quickshell build (git r7 after 0.3.2), which Omarchy 4.5's shell
+# was made with; both builds link Qt 6.12
+omarchy/quickshell
+uwsm
+
+# the phone profile
+omamobile/omamobile-omarchy
+omamobile/omamobile-shell
+omamobile/omamobile-apps
+omamobile/omamobile-owl-widgets
+squeekboard
+
+# portals (Hyprland's, GTK's, and GNOME's for the file chooser)
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+xdg-desktop-portal-gnome
+
+# helpers Omarchy's shell, menus and setup call
+grim
+slurp
+wl-clipboard
+brightnessctl
+pamixer
+playerctl
+imv
+nautilus
+xdg-utils
+xdg-user-dirs
+desktop-file-utils
+omarchy/mise-bin
+libsecret
+gnome-keyring
+hyprpicker
+hyprsunset
+wtype
+
+# fonts and themes
+noto-fonts
+noto-fonts-emoji
+woff2-font-awesome
+omarchy/ttf-jetbrains-mono-nerd-basic
+omarchy/yaru-icon-theme
+gnome-themes-extra
+
+# the browser Omarchy's setup makes the default (xdg-settings fails without it)
+chromium

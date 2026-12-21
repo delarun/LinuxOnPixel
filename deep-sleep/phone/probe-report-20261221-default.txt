@@ -1,0 +1,124 @@
+zumapro SYS_SLEEP Stage 0 read-only hardware probe
+No registers were written by this module.
+
+=== 1. Mainline exynos_get_pmu_regmap() allow-list check ===
+  PMU_INFORM0          (0x0800): OK (val=0x00000001)
+  CPU_INFORM0          (0x0860): BLOCKED (-5) -> needs Patch 0001
+  CL0_CPU0_INT_EN      (0x1044): BLOCKED (-5) -> needs Patch 0001
+  CL1_NONCPU_STATUS    (0x1504): BLOCKED (-5) -> needs Patch 0001
+  TOP_OUT              (0x3920): BLOCKED (-5) -> needs Patch 0001
+  WAKEUP_INT_EN        (0x3944): BLOCKED (-5) -> needs Patch 0001
+  WAKEUP_STAT          (0x3950): BLOCKED (-5) -> needs Patch 0001
+  WAKEUP2_INT_EN       (0x3964): BLOCKED (-5) -> needs Patch 0001
+  SYSTEM_CTRL          (0x3a10): BLOCKED (-5) -> needs Patch 0001
+  EINT_WAKEUP_MASK     (0x3a80): BLOCKED (-5) -> needs Patch 0001
+  EXT_REG_MIF_DUR      (0x3cb0): BLOCKED (-5) -> needs Patch 0001
+
+=== 2. PMU_ALIVE (0x15460000) core & wakeup registers ===
+  IDLE_IP0             +0x03e0 = 0x00000001
+  IDLE_IP1             +0x03e4 = 0x00000000
+  IDLE_IP2             +0x03e8 = 0x00000000
+  IDLE_IP3             +0x03ec = 0x00000000
+  PMU_INFORM0          +0x0800 = 0x00000001  [expected 0x00000001 & 0xffffffff -> MATCH]
+  CPU_INFORM0          +0x0860 = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  CPU_INFORM1          +0x0864 = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  CPU_INFORM2          +0x0868 = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  CPU_INFORM3          +0x086c = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  CPU_INFORM4          +0x0870 = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  CPU_INFORM5          +0x0874 = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  CPU_INFORM6          +0x0878 = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  CPU_INFORM7          +0x087c = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  CPU_INFORM8          +0x0880 = 0x00000000
+  CL0_CPU0_STATUS      +0x1004 = 0x00000001
+  CL0_CPU0_INT_EN      +0x1044 = 0x00002815  [expected 0x00000000 & 0x00000008 -> MATCH]
+  CL0_CPU1_STATUS      +0x1084 = 0x00000001
+  CL0_CPU2_STATUS      +0x1104 = 0x00000001
+  CL0_CPU3_STATUS      +0x1184 = 0x00000001
+  CL1_CPU0_STATUS      +0x1304 = 0x00000001
+  CL1_CPU1_STATUS      +0x1384 = 0x00000001
+  CL1_CPU2_STATUS      +0x1404 = 0x00000001
+  CL1_CPU3_STATUS      +0x1484 = 0x00000000
+  CL1_NONCPU_STATUS    +0x1504 = 0x00000001
+  CL2_CPU0_STATUS      +0x1604 = 0x00000001
+  CL2_NONCPU_STATUS    +0x1704 = 0x00000001
+  TOP_OUT              +0x3920 = 0x0000fff3
+  WAKEUP_INT_EN        +0x3944 = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  WAKEUP_STAT          +0x3950 = 0x00000000
+  WAKEUP2_INT_EN       +0x3964 = 0x00000000  [expected 0x00000000 & 0xffffffff -> MATCH]
+  WAKEUP2_STAT         +0x3970 = 0x00000000
+  SYSTEM_CTRL          +0x3a10 = 0x00300800
+  EINT_WAKEUP_MASK     +0x3a80 = 0x00000000
+  EINT_WAKEUP_MASK2    +0x3a84 = 0x00000000
+  EINT_WAKEUP_MASK3    +0x3a88 = 0x00000000
+  EXT_REG_MIF_DUR      +0x3cb0 = 0x00000244  [expected 0x00000244 & 0xffffffff -> MATCH]
+  EXT_REG_TOP_DUR      +0x3cb4 = 0x000000a0  [expected 0x000000a0 & 0xffffffff -> MATCH]
+  EXT_REG_CPUCL2_DUR   +0x3cb8 = 0x000000a0  [expected 0x000000a0 & 0xffffffff -> MATCH]
+  EXT_REG_CPUCL1_DUR   +0x3cbc = 0x000000a0  [expected 0x000000a0 & 0xffffffff -> MATCH]
+  EXT_REG_G3D_DUR      +0x3cc0 = 0x000000be  [expected 0x000000be & 0xffffffff -> MATCH]
+  EXT_REG_TPU_DUR      +0x3cc4 = 0x000000a0  [expected 0x000000a0 & 0xffffffff -> MATCH]
+  TCXO_DURATION        +0x3cc8 = 0x00000000  [expected 0x0000066c & 0x000fffff -> DIFF]
+  PHY_CTRL_USB20       +0x3eb0 = 0x00000003
+  PHY_CTRL_CSIS        +0x3ebc = 0x00000000
+  PHY_CTRL_UFS         +0x3ec0 = 0x00000001
+  PHY_CTRL_PCIE0       +0x3ec4 = 0x000000c0
+  PHY_CTRL_PCIE1       +0x3ec8 = 0x00000401
+  Unmasked (enabled=0) EINT wake pins: gpa0-0(b0) gpa0-1(b1) gpa0-2(b2) gpa0-3(b3) gpa1-0(b4) gpa1-1(b5) gpa1-2(b6) gpa1-3(b7) gpa1-4(b8) gpa1-5(b9) gpa2-0(b10) gpa2-1(b11) gpa2-2(b12) gpa2-3(b13) gpa3-0(b14) gpa3-1(b15) gpa3-2(b16) gpa3-3(b17) gpa4-0(b18) gpa4-1(b19) gpa6-0(b20) gpa6-1(b21) gpa6-2(b22) gpa6-3(b23) gpa6-4(b24) gpa6-5(b25) gpa7-0(b26) gpa7-1(b27) gpa7-2(b28) gpa7-3(b29) gpa7-4(b30) gpa7-5(b31) gpa7-6(b32) gpa7-7(b33) gpa8-0(b34) gpa8-1(b35) gpa8-2(b36) gpa8-3(b37) gpa9-0(b38) gpa9-1(b39) gpa9-2(b40) gpa9-3(b41) gpa9-4(b42) gpa9-5(b43) gpa9-6(b44) gpa10-0(b45) gpa10-1(b46) gpa10-2(b47) gpa10-3(b48) gpa10-4(b49) gpa5-0(b50) gpa5-1(b51) gpa5-2(b52) gpa5-3(b53) gpa5-4(b54) gpa5-5(b55) gpa5-6(b56) gpa5-7(b57)
+
+=== 3. PMU power-domain STATUS (bit 0: 1=ON, 0=OFF) ===
+  G3D            +0x1a84 = 0x00000001 (ON)
+  EMBEDDED_G3D   +0x1c84 = 0x00000001 (ON)
+  DPUB           +0x1d04 = 0x00000001 (ON)
+  DPUF0          +0x1d84 = 0x00000001 (ON)
+  DPUF1          +0x1e04 = 0x00000001 (ON)
+  G2D            +0x1e84 = 0x00000001 (ON)
+  GDC            +0x1f04 = 0x00000001 (ON)
+  GSE            +0x1f84 = 0x00000001 (ON)
+  MCSC           +0x2004 = 0x00000001 (ON)
+  MFC            +0x2084 = 0x00000001 (ON)
+  RGBP           +0x2104 = 0x00000001 (ON)
+  TNR            +0x2184 = 0x00000001 (ON)
+  YUVP           +0x2204 = 0x00000001 (ON)
+  AOC            +0x2284 = 0x00000001 (ON)
+  AUR            +0x2304 = 0x00000001 (ON)
+  BW             +0x2384 = 0x00000001 (ON)
+  EH             +0x2404 = 0x00000001 (ON)
+  ISPFE          +0x2484 = 0x00000001 (ON)
+  TPU            +0x2504 = 0x00000001 (ON)
+  NOCL0          +0x2804 = 0x00000001 (ON)
+  NOCL1A         +0x2884 = 0x00000001 (ON)
+  NOCL1B         +0x2904 = 0x00000001 (ON)
+  NOCL2AA        +0x2984 = 0x00000001 (ON)
+  NOCL2AB        +0x2a04 = 0x00000001 (ON)
+  HSI0           +0x2a84 = 0x00000001 (ON)
+  HSI1           +0x2b04 = 0x00000001 (ON)
+
+=== 4. PMU_INTR_GEN (0x15470000) ===
+  GRP1_INTR_BID_UPEND    +0x0108 = 0x0000017f
+  GRP2_INTR_BID_ENABLE   +0x0200 = 0x00000000
+  GRP2_INTR_BID_UPEND    +0x0208 = 0x00000000
+  GRP4_INTR_BID_UPEND    +0x0408 = 0x00000000
+  GRP27_INTR_BID_UPEND   +0x1b08 = 0x00000000
+  GRP31_INTR_BID_UPEND   +0x1f08 = 0x00000000
+
+=== 5. ACPM SRAM & FLEXPMU_DBG counters ===
+ACPM SRAM initdata@0xa000: plugins=0x8a10 num_plugins=8 num_ipc=41
+  plugin[0] buf ACPM_VER     @ SRAM+0x09aac size=128
+  plugin[0] buf PMUDBG       @ SRAM+0x4e400 size=1024
+  plugin[1] buf SLC_PMON     @ SRAM+0x299b0 size=256
+  plugin[1] buf GPU_SIGNAL   @ SRAM+0x2cf20 size=8
+  plugin[2] buf FVP_STATS    @ SRAM+0x2fc08 size=2496
+  plugin[4] buf DVFS_INFO2   @ SRAM+0x2dd20 size=88
+  plugin[5] buf PMU_STATS    @ SRAM+0x2af48 size=32
+  plugin[6] buf GOV_DBG      @ SRAM+0x2dd80 size=5832
+  plugin[6] buf GOV_COM      @ SRAM+0x2f748 size=16
+  plugin[6] buf GOV_TZ_V3    @ SRAM+0x2f758 size=504
+  plugin[7] buf FLEXPMU_DBG  @ SRAM+0x29b28 size=1024
+  plugin[7] buf SOC_STATS    @ SRAM+0x2a130 size=720
+  plugin[7] buf CORE_STATS   @ SRAM+0x2a400 size=384
+  plugin[7] buf LAT_STATS    @ SRAM+0x2a580 size=128
+  FLEXPMU_DBG found at SRAM+0x29b28 (size=1024)
+  [SLEEP] early_wakeup=0 apsocdn_cnt=0 mifdn_cnt=0
+  [SICD]  apsocdn_cnt=0 mifdn_cnt=0
+  [SW]    mif_always_on=1 mif_req_master=0x03 (raw=0x02030000)
+
+=== 6. CMU/MIF/SYSREG check skipped (pass probe_cmu=1 to enable) ===

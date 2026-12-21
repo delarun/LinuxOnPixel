@@ -1,0 +1,12 @@
+# Pixel 10a (1080x2424, камера-вырез по центру сверху, скруглённые углы). Значения в физических
+# пикселях, Plasma Mobile делит их на масштаб экрана. Пользовательский ~/.config/plasmamobilerc
+# перекрывает эти значения.
+[Panels][WhenOnTop]
+statusBarHeight=124
+statusBarLeftPadding=44
+statusBarRightPadding=44
+statusBarCenterSpacing=120
+
+[Panels][WhenOnBottom]
+navigationPanelLeftPadding=44
+navigationPanelRightPadding=44

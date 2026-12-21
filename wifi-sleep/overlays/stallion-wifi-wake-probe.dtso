@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Pixel 10a (stallion / zumapro) standalone WL_HOST_WAKE probe/wake DT overlay.
+ *
+ * Use with out/wlan-host-wake.ko (without Patch 0003) to count WL_HOST_WAKE
+ * edges on gpa5-3 (GIC SPI 63) or arm wakeups independently of brcmfmac.
+ * Do NOT apply simultaneously with stallion-wifi-sleep.dtbo (both claim gpa5-3).
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/pinctrl/samsung.h>
+
+&pinctrl_far_alive {
+	wlan_host_wake_pins: wlan-host-wake-pins {
+		samsung,pins = "gpa5-3";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_DOWN>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_DOWN>;
+	};
+};
+
+&pinctrl_hsi2 {
+	wlan_reg_on_pins: wlan-reg-on-pins {
+		samsung,pins = "gph3-4";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_OUTPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&wlan_reg_on {
+	pinctrl-names = "default";
+	pinctrl-0 = <&wlan_reg_on_pins>;
+};
+
+&{/} {
+	wlan-host-wake {
+		compatible = "linuxonpixel,wlan-host-wake";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wlan_host_wake_pins>;
+		host-wake-gpios = <&gpa5 3 GPIO_ACTIVE_HIGH>;
+		interrupts-extended = <&gpa5 3 IRQ_TYPE_EDGE_RISING>;
+		wakeup-source;
+	};
+};

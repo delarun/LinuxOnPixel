@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Pixel 10a (stallion, zumapro / Tensor G4): stage 1 of CPU idle.
+ *
+ * Adds stock's per-core power-down state ("c2", PSCI CPU_SUSPEND with
+ * power_state 0x0010000) to all eight CPUs. Values are copied from stock's
+ * base DTB in vendor_kernel_boot (CP4A.261205.008.B4, all four SoC variants
+ * carry the same /cpus node) and are line for line those of Google's
+ * zumapro-cpu.dtsi and of linux-omamobile PR #280 (Pixel 9a, same SoC).
+ *
+ * Stock has exactly one state per cluster; there is no shallower PSCI
+ * state to start with. All CPUs must get a state at once: cpuidle-psci
+ * registers nothing if any present CPU lacks one (psci_idle_init_cpu()
+ * returns -ENODEV and psci_cpuidle_probe() unwinds). To narrow the test
+ * down, disable state1 per CPU at runtime (see REPORT.md).
+ *
+ * No broadcast timer is added here: zumapro has no MCT in our tree, so with
+ * local-timer-stop the kernel uses the hrtimer broadcast (bc_hrtimer) and
+ * one CPU at a time stays in WFI to run it. That is what PR #280 ran on the
+ * 9a for 15 h without a hang. The MCT is in cpuidle-full.dtso.
+ *
+ * Apply on top of out-stallion/stallion/stallion-overlaid.dtb (built with
+ * symbols, so the cpuN labels resolve).
+ */
+/dts-v1/;
+/plugin/;
+
+&{/cpus} {
+	idle-states {
+		entry-method = "psci";
+
+		/* Cortex-A520, cpu0-3 (stock: HAYES_CPU_SLEEP) */
+		hayes_cpu_sleep: cpu-hayes-sleep {
+			idle-state-name = "c2";
+			compatible = "arm,idle-state";
+			arm,psci-suspend-param = <0x0010000>;
+			local-timer-stop;
+			entry-latency-us = <70>;
+			exit-latency-us = <160>;
+			min-residency-us = <2000>;
+		};
+
+		/* Cortex-A720, cpu4-6 (stock: HUNTER_CPU_SLEEP) */
+		hunter_cpu_sleep: cpu-hunter-sleep {
+			idle-state-name = "c2";
+			compatible = "arm,idle-state";
+			arm,psci-suspend-param = <0x0010000>;
+			local-timer-stop;
+			entry-latency-us = <150>;
+			exit-latency-us = <190>;
+			min-residency-us = <2500>;
+		};
+
+		/* Cortex-X4, cpu7 (stock: HUNTERELP_CPU_SLEEP) */
+		hunterelp_cpu_sleep: cpu-hunterelp-sleep {
+			idle-state-name = "c2";
+			compatible = "arm,idle-state";
+			arm,psci-suspend-param = <0x0010000>;
+			local-timer-stop;
+			entry-latency-us = <235>;
+			exit-latency-us = <220>;
+			min-residency-us = <3500>;
+		};
+	};
+};
+
+&cpu0 {
+	cpu-idle-states = <&hayes_cpu_sleep>;
+};
+
+&cpu1 {
+	cpu-idle-states = <&hayes_cpu_sleep>;
+};
+
+&cpu2 {
+	cpu-idle-states = <&hayes_cpu_sleep>;
+};
+
+&cpu3 {
+	cpu-idle-states = <&hayes_cpu_sleep>;
+};
+
+&cpu4 {
+	cpu-idle-states = <&hunter_cpu_sleep>;
+};
+
+&cpu5 {
+	cpu-idle-states = <&hunter_cpu_sleep>;
+};
+
+&cpu6 {
+	cpu-idle-states = <&hunter_cpu_sleep>;
+};
+
+&cpu7 {
+	cpu-idle-states = <&hunterelp_cpu_sleep>;
+};

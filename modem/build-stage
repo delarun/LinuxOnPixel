@@ -1,0 +1,177 @@
+#!/bin/bash
+# modem/build-stage: rebuild modem/stage (a tree rooted at /, for tar to the
+# phone) and modem/stage-optional from the pinned port tree, our modem-sit
+# fork and the December factory image. PC only: no phone, no sudo, nothing
+# installed on the host. Docker images used: linuxonpixel-kbuild.
+#
+#   modem/build-stage            build what is missing, then (re)install packages
+#   modem/build-stage --clean    also redo the vendor chroots and the shim
+#
+# What it does, in order (RUNBOOK.md "Staged files"):
+#  1. tools/extract-vendor-chroot -p modem and -p modem-svc -d stallion from
+#     factory/stallion-cp4a.261205.008.b4-factory-*.zip (Google's binaries:
+#     never commit, never publish);
+#  2. the vendor chroot's preload shim and stubs (packages/omamobile-gnss/
+#     bionic/Makefile, its no-NDK route: the kernel's pinned Android clang
+#     r596125 and AOSP bionic libc headers, android16-release, fetched once);
+#  3. each package's own ./install into a private DESTDIR, then copied into
+#     stage/ (omamobile-modem, our packages/modem-sit, omamobile-mmd), the
+#     vendor-chroot runner part of omamobile-gnss, and the modem/telephony
+#     files of omamobile-device-stallion by the same mapping its install uses;
+#  4. our own files (modem/files/);
+#  5. stage-manifest.tsv: every staged file with its origin.
+set -euo pipefail
+P=/home/delarun/Projects/LinuxOnPixel
+M=$P/modem
+PIN=c47c6621f1793e735e4f6627f407bcb9c1184b6a
+O=$P/build/cache/ubuntu-mobile/sources/omamobile-$PIN
+FORK=$P/packages/modem-sit
+FACTORY=$P/factory/stallion-cp4a.261205.008.b4-factory-1286adac.zip
+CLANG=$P/build/cache/ubuntu-mobile/kernel/toolchain/clang-r596125/bin/clang
+BIONIC_BRANCH=android16-release
+STAGE=$M/stage
+OPT=$M/stage-optional
+W=$M/work
+IMG=linuxonpixel-kbuild
+say() { printf '==> %s\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+[[ -d $O && -d $FORK && -f $FACTORY && -x $CLANG ]] || die "a pinned input is missing"
+clean=0; [[ ${1:-} == --clean ]] && clean=1
+
+in_box() { # run in the build container as the invoking user; build/ and factory/ read-only
+  docker run --rm --network none --user "$(id -u):$(id -g)" -v "$P:$P" \
+    -v "$P/build:$P/build:ro" -v "$P/factory:$P/factory:ro" -w "$M" -e HOME="$W" "$IMG" "$@"
+}
+
+mkdir -p "$W" "$M/logs"
+V=$STAGE/usr/lib/omamobile-vendor
+
+# 1. vendor chroots
+for prof in modem modem-svc; do
+  if ((clean)) || [[ ! -f $V/$prof/MANIFEST ]]; then
+    say "extract-vendor-chroot -p $prof -d stallion"
+    in_box "$O/tools/extract-vendor-chroot" -p "$prof" -d stallion -o "$V/$prof" -w "$W" "$FACTORY" \
+      > "$M/logs/extract-$prof.log" 2>&1 || die "extract-vendor-chroot -p $prof failed: $M/logs/extract-$prof.log"
+  fi
+done
+grep -q 'CP4A.261205.008.B4' "$V/modem/SOURCE" || die "the modem chroot is not from CP4A.261205.008.B4"
+
+# 2. the shim and stubs
+B=$W/bionic-out
+if ((clean)) || [[ ! -f $B/omamobile-fp-shim.so ]]; then
+  if [[ ! -d $W/aosp-bionic/libc/include ]]; then
+    say "AOSP bionic libc headers ($BIONIC_BRANCH)"
+    mkdir -p "$W/aosp-bionic/libc/include" "$W/aosp-bionic/libc/kernel"
+    for d in include kernel; do
+      curl -sf "https://android.googlesource.com/platform/bionic/+archive/refs/heads/$BIONIC_BRANCH/libc/$d.tar.gz" |
+        tar -xz -C "$W/aosp-bionic/libc/$d"
+    done
+  fi
+  say "shim and stubs (pinned Android clang)"
+  in_box make -C "$O/packages/omamobile-gnss/bionic" CLANG="$CLANG" BIONIC="$W/aosp-bionic/libc" \
+    CHROOT="$V/modem/root" OUT="$B" "$B/omamobile-fp-shim.so" \
+    "$B/stubs/libcom.android.tethering.connectivity_native.so" "$B/stubs/libomamobile-sitril-gps.so" \
+    > "$M/logs/bionic-build.log" 2>&1 || die "shim build failed: $M/logs/bionic-build.log"
+fi
+
+# 3. packages, each through its own install into its own DESTDIR
+rm -rf "$W/pkgsrc" "$W/dest"; mkdir -p "$W/pkgsrc" "$W/dest"
+for p in omamobile-modem omamobile-mmd omamobile-gnss omamobile-device-stallion; do
+  cp -a "$O/packages/$p" "$W/pkgsrc/$p"
+done
+cp -a "$FORK" "$W/pkgsrc/modem-sit"
+# the 10a's S5400 in the bridge's model string, as pixelinux does
+# (upstream/pixelinux/scripts/setup-pixel-telephony:14-15)
+grep -Fq "Model='Exynos Modem 5300'" "$W/pkgsrc/omamobile-mmd/lib/bridge.py" || die "mmd model string moved"
+sed -i "s/Model='Exynos Modem 5300'/Model='Exynos Modem 5400'/" "$W/pkgsrc/omamobile-mmd/lib/bridge.py"
+mkdir -p "$W/pkgsrc/omamobile-gnss/bionic/prebuilt/stubs"
+cp "$B/omamobile-fp-shim.so" "$W/pkgsrc/omamobile-gnss/bionic/prebuilt/"
+cp "$B"/stubs/*.so "$W/pkgsrc/omamobile-gnss/bionic/prebuilt/stubs/"
+for p in omamobile-modem omamobile-mmd omamobile-gnss modem-sit; do
+  say "install $p"
+  "$W/pkgsrc/$p/install" "$W/dest/$p" > "$M/logs/install-$p.log" 2>&1 || die "$p install failed"
+done
+
+# rebuild stage/ around the vendor chroots (kept)
+find "$STAGE" -mindepth 1 -maxdepth 1 ! -name usr -exec rm -rf {} +
+find "$STAGE/usr" -mindepth 1 -maxdepth 1 ! -name lib -exec rm -rf {} +
+find "$STAGE/usr/lib" -mindepth 1 -maxdepth 1 ! -name omamobile-vendor -exec rm -rf {} +
+find "$V" -mindepth 1 -maxdepth 1 ! -name modem ! -name modem-svc -exec rm -rf {} +
+rm -rf "$OPT"; mkdir -p "$OPT"
+
+# omamobile-modem and our modem-sit fork: everything they install
+cp -a "$W/dest/omamobile-modem/." "$STAGE/"
+cp -a "$W/dest/modem-sit/." "$STAGE/"
+# omamobile-mmd: all but the two files modemmanager owns too
+# (/usr/share/dbus-1/system.d/org.freedesktop.ModemManager1.conf and
+# /usr/share/polkit-1/actions/org.freedesktop.ModemManager1.policy): on a
+# phone with modemmanager installed those go to stage-optional/mmd-without-modemmanager
+d=$W/dest/omamobile-mmd
+mkdir -p "$OPT/mmd-without-modemmanager/usr/share/dbus-1/system.d" "$OPT/mmd-without-modemmanager/usr/share/polkit-1/actions"
+mv "$d/usr/share/dbus-1/system.d/org.freedesktop.ModemManager1.conf" "$OPT/mmd-without-modemmanager/usr/share/dbus-1/system.d/"
+mv "$d/usr/share/polkit-1/actions/org.freedesktop.ModemManager1.policy" "$OPT/mmd-without-modemmanager/usr/share/polkit-1/actions/"
+cp -a "$d/." "$STAGE/"
+# omamobile-gnss: only the vendor-chroot runner, the shim and the stubs
+# (omamobile-modem's runner lives there); the GNSS units, GeoClue config and
+# the user-session mask of GeoClue's demo agent are left out
+g=$W/dest/omamobile-gnss/usr/lib/omamobile-vendor
+install -Dm755 "$g/omamobile-vendor-chroot" "$V/omamobile-vendor-chroot"
+install -Dm644 "$g/omamobile-fp-shim.so" "$V/omamobile-fp-shim.so"
+for f in "$g"/stubs/*.so; do install -Dm644 "$f" "$V/stubs/${f##*/}"; done
+install -Dm644 "$W/pkgsrc/omamobile-gnss/LICENSE" "$STAGE/usr/share/licenses/omamobile-gnss/LICENSE"
+install -Dm644 "$W/pkgsrc/omamobile-gnss/version" "$STAGE/usr/share/omamobile/gnss/version"
+
+# omamobile-device-stallion: the modem and telephony files, by its install's
+# mapping (vendor/X -> /usr/lib/X, bin/X -> /usr/bin/X). Left out: the C
+# tools (reboot-to, stallion-tcpc-switch, stallion-speaker-tuning: need an
+# aarch64 build), graphics, camera, USB rescue, Bluetooth, the wants links,
+# and modprobe.d/omamobile-stallion-guards.conf (it also blacklists panthor,
+# gs_decon, brcmfmac, pcie_gs201, phy_zuma_pcie, nxp_nci_i2c: our phone
+# autoloads those today); its modem lines are in our linuxonpixel-modem.conf.
+s=$W/pkgsrc/omamobile-device-stallion
+for f in bin/omamobile-stallion-modem-up bin/omamobile-stallion-aoc-start; do
+  install -Dm755 "$s/$f" "$STAGE/usr/bin/${f#bin/}"
+done
+for f in \
+  vendor/omamobile/modem-sit.conf.d/50-stallion.conf \
+  vendor/omamobile-vendor/profiles/modem-svc.conf \
+  vendor/systemd/system/omamobile-modem.service.d/10-stallion-no-start.conf \
+  vendor/systemd/system/omamobile-sitd.service.d/10-device-modem.conf \
+  vendor/systemd/system/omamobile-stallion-modem-boot.service \
+  vendor/systemd/system/omamobile-stallion-modem-svc.service \
+  vendor/systemd/system/omamobile-stallion-aoc.service \
+  vendor/systemd/system.conf.d/10-omamobile-reboot-watchdog.conf \
+  vendor/systemd/sleep.conf.d/10-omamobile.conf \
+  vendor/udev/rules.d/10-omamobile-storage.rules; do
+  install -Dm644 "$s/$f" "$STAGE/usr/lib/${f#vendor/}"
+done
+ln -sfn omamobile-stallion-aoc.service "$STAGE/usr/lib/systemd/system/omamobile-aoc.service"
+install -Dm644 "$s/device.conf" "$STAGE/usr/share/omamobile/device.conf"
+install -Dm644 "$s/version" "$STAGE/usr/share/omamobile/device-stallion/version"
+install -Dm644 "$s/LICENSE" "$STAGE/usr/share/licenses/omamobile-device-stallion/LICENSE"
+install -Dm644 "$s/README.md" "$STAGE/usr/share/doc/omamobile-device-stallion/README.md"
+# the AoC autoload blacklist: optional (only with the AoC unit, RUNBOOK C1)
+install -Dm644 "$s/vendor/modprobe.d/omamobile-stallion-aoc.conf" \
+  "$OPT/aoc-blacklist/usr/lib/modprobe.d/omamobile-stallion-aoc.conf"
+
+# 4. our files
+cp -a "$M/files/stage/." "$STAGE/"
+cp -a "$M/files/optional/." "$OPT/"
+# our modem-sit.conf: the fork's default with the CS keys set (RUNBOOK "Config")
+c=$STAGE/etc/omamobile/modem-sit.conf
+sed -i \
+  -e 's/^ims = yes$/ims = no/' \
+  -e 's/^ims_pcscf_from_isim = yes$/ims_pcscf_from_isim = no/' \
+  -e 's/^#voice = ims$/voice = cs/' \
+  -e 's/^#rat = auto$/rat = lte-gsm-wcdma/' \
+  -e 's/^#country = us$/country = ru/' \
+  -e 's/^#card = none$/card = auto/' "$c"
+for want in '^ims = no$' '^ims_pcscf_from_isim = no$' '^voice = cs$' '^rat = lte-gsm-wcdma$' '^country = ru$' '^card = auto$'; do
+  grep -Eq "$want" "$c" || die "modem-sit.conf: $want not set (the fork's default changed)"
+done
+sed -i '1a # LinuxOnPixel (modem/build-stage): ims = no, ims_pcscf_from_isim = no, voice = cs,\n# rat = lte-gsm-wcdma, country = ru, [audio] card = auto. See modem/RUNBOOK.md "Config".' "$c"
+chmod 644 "$c"
+
+# 5. manifest
+python3 -I "$M/files/make-manifest.py" "$P" "$STAGE" "$OPT" "$W" > "$M/stage-manifest.tsv"
+say "stage: $(find "$STAGE" -type f | wc -l) files, $(du -sh "$STAGE" | cut -f1); manifest $M/stage-manifest.tsv"

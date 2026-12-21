@@ -1,0 +1,5 @@
+# Google's binaries (vendor chroots), build scratch and logs: never commit.
+/stage/
+/stage-optional/
+/work/
+/logs/

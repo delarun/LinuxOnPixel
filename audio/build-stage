@@ -1,0 +1,85 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Build audio/stage (a tree rooted at /) and audio/stage-manifest.tsv for the
+# Pixel 10a's sound on our Arch Linux ARM system (audio/RUNBOOK.md).
+# Offline, no root, no phone. Reads only:
+#   omamobile @ c47c6621 (build/cache/ubuntu-mobile/sources/...): packages/omamobile-audio
+#     (its package() = ./install DESTDIR, run as is) and the audio parts of
+#     packages/omamobile-device-stallion (its package() lines repeated below)
+#   audio/files/  (our files, linux-firmware's two TAS2572 profiles + licence)
+#   build/vendor-fw/out  (Google's ti_sp_tuning-stallion.bin; proprietary)
+#   modem/stage-manifest.tsv  (paths the modem stage installs: never staged twice)
+#   upstream/pixelinux/devices/stallion/audio/firmware.sha256 (hash check)
+set -euo pipefail
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+project=$(cd -- "$here/.." && pwd)
+PIN=c47c6621f1793e735e4f6627f407bcb9c1184b6a
+src=$project/build/cache/ubuntu-mobile/sources/omamobile-$PIN/packages
+audio_pkg=$src/omamobile-audio
+device_pkg=$src/omamobile-device-stallion
+vendor_fw=$project/build/vendor-fw/out/usr/lib/firmware/updates
+stage=$here/stage
+work=$here/work
+
+[[ -x $audio_pkg/install && -d $device_pkg ]] || { echo "no pinned omamobile tree at $src" >&2; exit 1; }
+rm -rf -- "$stage" "$work"
+mkdir -p "$stage" "$work"
+
+# 1. omamobile-audio 0.5.21: package() runs ./install "$pkgdir"; same here.
+"$audio_pkg/install" "$work/omamobile-audio"
+cp -a "$work/omamobile-audio/." "$stage/"
+
+# 2. omamobile-device-stallion 0.1.15, the audio lines of its install
+#    (package()). Left out on purpose:
+#    - bin/omamobile-stallion-aoc-start, omamobile-stallion-aoc.service,
+#      omamobile-aoc.service, README, LICENSE, device.conf, version: the
+#      modem stage installs them (modem/stage-manifest.tsv)
+#    - vendor/modprobe.d/omamobile-stallion-aoc.conf: modem/stage-optional/aoc-blacklist
+#    - multi-user.target.wants links: nothing is enabled by the stage
+#      (RUNBOOK "Что включить")
+#    - the links /usr/lib/firmware/{Top,Bottom}-tas2572RCA1.bin -> ti/audio/
+#      tas257x/tas2572-{1,2}-1amp-reg.bin: replaced by real, uncompressed
+#      files in /usr/lib/firmware/updates (step 3), because Arch's
+#      linux-firmware-ti ships .zst and our kernel has no
+#      CONFIG_FW_LOADER_COMPRESS
+#    - /usr/bin/stallion-speaker-tuning (a binary from build()): its source is
+#      staged instead and built on the phone (build-speaker-tuning)
+install -Dm644 "$device_pkg/vendor/systemd/system/omamobile-stallion-speaker-tuning.service" \
+  "$stage/usr/lib/systemd/system/omamobile-stallion-speaker-tuning.service"
+install -Dm644 "$device_pkg/src/stallion-speaker-tuning.c" \
+  "$stage/usr/share/linuxonpixel/audio/src/stallion-speaker-tuning.c"
+install -Dm644 "$device_pkg/LICENSE" "$stage/usr/share/linuxonpixel/audio/src/LICENSE.omamobile"
+
+# 3. The amplifiers' register profiles under the names tas2781 requests
+#    ("<sound-name-prefix>-<i2c id name>RCA<ndev>.bin": Top-tas2572RCA1.bin,
+#    Bottom-tas2572RCA1.bin), uncompressed. Top = left = tas2572-1, Bottom =
+#    right = tas2572-2 (device/stallion/BRINGUP-M2.md, "Stereo").
+fw=$here/files/firmware
+(cd "$fw" && grep tas2572 "$project/upstream/pixelinux/devices/stallion/audio/firmware.sha256" | sha256sum --quiet -c -)
+install -Dm644 "$fw/tas2572-1-1amp-reg.bin" "$stage/usr/lib/firmware/updates/Top-tas2572RCA1.bin"
+install -Dm644 "$fw/tas2572-2-1amp-reg.bin" "$stage/usr/lib/firmware/updates/Bottom-tas2572RCA1.bin"
+install -Dm644 "$fw/LICENCE.ti-tspa" "$stage/usr/share/licenses/linuxonpixel-audio/LICENCE.ti-tspa"
+install -Dm644 "$fw/WHENCE.ti-tas257x" "$stage/usr/share/licenses/linuxonpixel-audio/WHENCE.ti-tas257x"
+
+# 4. Google's speaker protection tuning (already on the phone; same file).
+#    Proprietary: audio/.gitignore keeps it out of git.
+if [[ -f $vendor_fw/ti_sp_tuning-stallion.bin ]]; then
+  install -Dm644 "$vendor_fw/ti_sp_tuning-stallion.bin" "$stage/usr/lib/firmware/updates/ti_sp_tuning-stallion.bin"
+else
+  echo "note: no $vendor_fw/ti_sp_tuning-stallion.bin (tools/extract-vendor-firmware -d stallion); not staged" >&2
+fi
+
+# 5. Ours.
+cp -a "$here/files/stage/." "$stage/"
+chmod 755 "$stage"/usr/lib/linuxonpixel/audio/*
+
+# 6. Never a path the modem stage installs.
+overlap=$(comm -12 <(cd "$stage" && find . \( -type f -o -type l \) | sed 's|^\.||' | sort) \
+                   <(awk -F'\t' 'NR > 1 { print $2 }' "$project/modem/stage-manifest.tsv" | sort))
+if [[ -n $overlap ]]; then
+  printf 'overlap with modem/stage-manifest.tsv:\n%s\n' "$overlap" >&2
+  exit 1
+fi
+
+python3 -I "$here/files/make-manifest.py" "$project" "$stage" > "$here/stage-manifest.tsv"
+echo "staged $(find "$stage" -type f | wc -l) files, $(du -sb "$stage" | cut -f1) bytes; manifest: $here/stage-manifest.tsv"

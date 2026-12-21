@@ -1,0 +1,43 @@
+#!/bin/bash
+# LinuxOnPixel: the UFS storage guard from Arch (modem/RUNBOOK.md, "Storage guard").
+#   ufs-guard apply   set every UFS disk and partition read-only (BLKROSET; never the reverse)
+#   ufs-guard check   read-only: list anything on the UFS still writable; exit 1 if any
+# The root is on the PC (NBD), so the allow-list is empty: nothing on the UFS is ours.
+set -uo pipefail
+UFS_RW=""   # PARTNAMEs allowed to stay writable: none (owner's say-so needed to add one)
+nodes() {
+  local s
+  for s in /sys/block/sd* /sys/block/sd*/sd*; do
+    [[ -r $s/ro ]] || continue
+    [[ $(readlink -f "$s") == */13200000.ufs/* ]] || continue
+    printf '%s\n' "$s"
+  done
+}
+partname() { sed -n 's/^PARTNAME=//p' "$1/uevent" 2>/dev/null; }
+allowed() { local p; p=$(partname "$1"); [[ -n $p && " $UFS_RW " == *" $p "* ]]; }
+open=0
+case ${1:-} in
+  apply)
+    while read -r s; do
+      allowed "$s" && continue
+      [[ $(cat "$s/ro") == 1 ]] && continue
+      blockdev --setro "/dev/${s##*/}" 2>/dev/null
+      if [[ $(cat "$s/ro") != 1 ]]; then
+        echo "ufs-guard: FAILED to set /dev/${s##*/} $(partname "$s") read-only" >&2; open=1
+      fi
+    done < <(nodes)
+    ;;
+  check)
+    n=0
+    while read -r s; do
+      n=$((n + 1))
+      allowed "$s" && continue
+      if [[ $(cat "$s/ro") != 1 ]]; then echo "writable: ${s##*/} $(partname "$s")"; open=1; fi
+      if grep -q "^/dev/${s##*/} " /proc/mounts; then echo "mounted: ${s##*/} $(partname "$s")"; open=1; fi
+    done < <(nodes)
+    ((n > 0)) || { echo "ufs-guard: no UFS block devices seen"; exit 1; }
+    ((open)) || echo "ufs-guard: $n UFS disks and partitions, all read-only, none mounted"
+    ;;
+  *) echo "usage: ufs-guard apply | check" >&2; exit 2 ;;
+esac
+exit "$open"

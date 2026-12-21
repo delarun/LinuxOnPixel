@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Собирает загрузочный диск ВМ из базового архива Arch Linux ARM.
+# Запуск: vm/build-image [размер, по умолчанию 12G]. Всё лежит в vm/state.
+set -euo pipefail
+here=$(cd "$(dirname -- "$0")" && pwd)
+state=$here/state
+size=${1:-12G}
+mkdir -p "$state"
+[[ -e $state/root.img ]] && { echo "vm/state/root.img уже есть, удалите его для пересборки" >&2; exit 1; }
+[[ -f $state/id_ed25519 ]] || ssh-keygen -q -t ed25519 -N '' -C linuxonpixel-vm -f "$state/id_ed25519"
+tarball=$state/ArchLinuxARM-aarch64-latest.tar.gz
+[[ -f $tarball ]] || curl -fL --retry 3 -o "$tarball.part" http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
+[[ -f $tarball ]] || mv "$tarball.part" "$tarball"
+curl -fsSL http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz.md5 | awk '{print $1}' >"$state/tarball.md5"
+echo "$(cat "$state/tarball.md5")  $tarball" | md5sum -c -
+docker build -q -t linuxonpixel-vm "$here" >/dev/null
+docker run --rm -v "$state:/state" -e SIZE="$size" -e OWNER="$(id -u):$(id -g)" linuxonpixel-vm bash -euc '
+    mkdir /root-fs
+    bsdtar -xpf /state/ArchLinuxARM-aarch64-latest.tar.gz -C /root-fs
+    for home in /root-fs/root /root-fs/home/alarm; do
+        install -d -m 700 "$home/.ssh"
+        install -m 600 /state/id_ed25519.pub "$home/.ssh/authorized_keys"
+    done
+    chown -R 1000:1000 /root-fs/home/alarm/.ssh
+    echo pixel-vm >/root-fs/etc/hostname
+    cp /root-fs/boot/Image /root-fs/boot/initramfs-linux.img /state/
+    mkfs.ext4 -q -L pixel-root -d /root-fs /state/root.img "$SIZE"
+    chown "$OWNER" /state/root.img /state/Image /state/initramfs-linux.img
+'
+ls -lh "$state"

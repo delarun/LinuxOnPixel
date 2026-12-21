@@ -1,0 +1,25 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: build omamobile-device-stallion's stallion-speaker-tuning ON
+# THE PHONE (there is no aarch64 glibc sysroot on the PC), the way the
+# package's build() does (cc -O2 -Wall -Wextra), and install it where
+# omamobile-stallion-speaker-tuning.service runs it. Needs gcc:
+#   pacman -S --needed gcc
+#   /usr/lib/linuxonpixel/audio/build-speaker-tuning [DEST]   (default /usr/bin/stallion-speaker-tuning)
+# Only parses the tuning file (--check); sends nothing to the AoC.
+set -euo pipefail
+src=/usr/share/linuxonpixel/audio/src/stallion-speaker-tuning.c
+dest=${1:-/usr/bin/stallion-speaker-tuning}
+tuning=/usr/lib/firmware/updates/ti_sp_tuning-stallion.bin
+command -v cc >/dev/null || { echo "no C compiler: pacman -S --needed gcc" >&2; exit 1; }
+[[ -r $src ]] || { echo "no source at $src" >&2; exit 1; }
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+cc -O2 -Wall -Wextra -Werror -o "$tmp" "$src"
+if [[ -r $tuning ]]; then
+  "$tmp" --check "$tuning"
+else
+  echo "note: $tuning is not installed; the unit will be skipped until it is"
+fi
+install -Dm755 "$tmp" "$dest"
+echo "installed $dest"

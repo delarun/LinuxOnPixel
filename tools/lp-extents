@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Разбирает файл lp_metadata Android (формат liblp: 4096 байт геометрии, затем заголовок и таблицы)
+и печатает разделы с их экстентами. Сектора по 512 байт.
+Использование: tools/lp-extents ФАЙЛ [--dm ИМЯ_РАЗДЕЛА УСТРОЙСТВО]  — с --dm печатает таблицу dmsetup."""
+import struct, sys
+data = open(sys.argv[1], 'rb').read()
+geo = data[:4096]
+gmagic, gsize = struct.unpack_from('<II', geo)
+assert gmagic == 0x616c4467, 'нет геометрии LP'
+hdr = data[4096:]
+magic, major, minor, header_size = struct.unpack_from('<IHHI', hdr)
+assert magic == 0x414C5030, 'нет заголовка LP'
+tables_size, = struct.unpack_from('<I', hdr, 12 + 32)
+off = 12 + 32 + 4 + 32
+descs = [struct.unpack_from('<III', hdr, off + i * 12) for i in range(4)]
+tables = hdr[header_size:header_size + tables_size]
+def rows(d, fmt):
+    o, n, size = d
+    return [struct.unpack_from(fmt, tables, o + i * size) for i in range(n)]
+parts = rows(descs[0], '<36sIIII')
+exts = rows(descs[1], '<QIQI')
+devs = rows(descs[3], '<QIIQ36sI')
+name = lambda b: b.split(b'\0')[0].decode()
+if '--dm' not in sys.argv:
+    print(f'LP {major}.{minor}, разделов {len(parts)}, экстентов {len(exts)}, устройств {len(devs)}')
+    for i, d in enumerate(devs):
+        print(f'  устройство {i}: {name(d[4])}, размер {d[3]} байт, первый логический сектор {d[0]}')
+for p in parts:
+    pname, attrs, first, count, group = name(p[0]), p[1], p[2], p[3], p[4]
+    mine = exts[first:first + count]
+    total = sum(e[0] for e in mine)
+    if '--dm' in sys.argv:
+        want, dev = sys.argv[sys.argv.index('--dm') + 1], sys.argv[sys.argv.index('--dm') + 2]
+        if pname != want:
+            continue
+        pos = 0
+        for n, ttype, tdata, tsrc in mine:
+            assert ttype == 0, 'не линейный экстент'
+            print(f'{pos} {n} linear {dev} {tdata}')
+            pos += n
+        continue
+    print(f'раздел {pname}: атрибуты {attrs:#x}, экстентов {count}, всего {total} секторов = {total * 512 / 2**30:.3f} ГиБ')
+    for n, ttype, tdata, tsrc in mine[:4]:
+        print(f'    {n} секторов, тип {ttype}, начало {tdata}, устройство {tsrc}')
+    if count > 4:
+        print(f'    … ещё {count - 4}; последний кончается на секторе {max(e[2] + e[0] for e in mine)}')

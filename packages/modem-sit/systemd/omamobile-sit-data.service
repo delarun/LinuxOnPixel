@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# The cellular fallback: the bearer's rmnet device and address, a metric-700 default route behind
+# Wi-Fi, and the carrier's DNS while cellular is the only way out. Started
+# after omamobile-sitd is ready (it set up the internet bearer);
+# "omamobile-sit data on|off" starts and stops it.
+[Unit]
+Description=Omamobile cellular data fallback (rmnet)
+Requires=omamobile-sitd.service
+After=omamobile-sitd.service
+
+[Service]
+ExecStart=/usr/bin/omamobile-sit-data
+Restart=on-failure
+RestartSec=10
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=omamobile-sitd.service

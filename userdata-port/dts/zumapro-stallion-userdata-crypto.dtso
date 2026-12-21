@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree overlay for Pixel 10a (stallion / zumapro) Android userdata
+ * crypto bring-up:
+ *   - Adds GSA S2MPU register window (verified against stock-0.dts:
+ *     s2mpu_s0_gsa@16470000, size 0x10000) so GSA DMA bounce buffers for KDN
+ *     and GSC work without a pKVM hypervisor (touched only under a GSA
+ *     wakelock in gsa.c).
+ *   - Adds the gsc child node under &gsa for Titan M2 (/dev/gsc0).
+ *   - Links &ufs to &gsa via "google,gsa" (stock-0.dts: ufs@13200000 has
+ *     gsa-device = <&gsa>) to enable KDN hardware-wrapped key mode.
+ */
+
+/dts-v1/;
+/plugin/;
+
+&gsa {
+	/*
+	 * Stock zumapro DTB (stock-0.dts):
+	 *   gsa-ns:       reg = <0x0 0x16490000 0x1000>
+	 *   s2mpu_s0_gsa: reg = <0x0 0x16470000 0x10000>
+	 */
+	reg = <0x0 0x16490000 0x1000>,
+	      <0x0 0x16470000 0x10000>;
+	reg-names = "mbox", "s2mpu";
+	status = "okay";
+
+	gsc {
+		compatible = "google,zumapro-gsa-gsc", "google,gs101-gsa-gsc-v1";
+		/*
+		 * Optional ctdl-ap-irq-gpios is intentionally omitted here
+		 * because the board-specific stallion DTBO is not present in
+		 * stock-0.dts and unknown GPIO pins must not be guessed.
+		 * GSC_IOC_GSA_NOS_CALL (Weaver) operates synchronously over
+		 * the GSA mailbox without this IRQ GPIO.
+		 */
+	};
+};
+
+&ufs {
+	/* Stock zumapro DTB (stock-0.dts): ufs@13200000 -> gsa-device = <&gsa> */
+	google,gsa = <&gsa>;
+};

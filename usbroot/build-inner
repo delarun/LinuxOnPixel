@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Запускается внутри контейнера сборки (kbuild/build-usbroot). Собирает vendor_kernel_boot.img
+# с usbroot/init теми же инструментами, что и pixelinux, и проверяет запуск в QEMU.
+set -euo pipefail
+here=$1                       # корень проекта
+px=$here/upstream/pixelinux
+cache=$XDG_CACHE_HOME/ubuntu-mobile
+kernel=$cache/kernel
+out=$kernel/out-stallion
+tc=$kernel/toolchain
+rev=$(awk '$1 == "derekross/omamobile" && $2 == 1184 { print $3 }' "$px/devices/stallion/upstream.tsv")
+port=$cache/sources/omamobile-$rev
+base=$kernel/compact-stallion/CP3A.261005.005/latest   # проверенный набор: из него остальные четыре образа
+dest=$here/build/usbroot
+source "$px/scripts/lib/stallion-qemu.sh"
+work=$(mktemp -d "$here/build/usbroot-work.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+export LC_ALL=C DTC=$out/scripts/dtc/dtc FDTOVERLAY=$out/scripts/dtc/fdtoverlay
+export MKBOOTIMG=$work/mkbootimg AVBTOOL=$work/avbtool STALLION_TOOLCHAIN=$tc
+printf '#!/bin/sh\nexec python3 -B -E -s "$STALLION_TOOLCHAIN/mkbootimg/mkbootimg.py" "$@"\n' >"$MKBOOTIMG"
+printf '#!/bin/sh\nexec python3 -I "$STALLION_TOOLCHAIN/avb/avbtool.py" "$@"\n' >"$AVBTOOL"
+chmod +x "$MKBOOTIMG" "$AVBTOOL"
+extract_ubuntu_busybox "$work"
+cp "$here/usbroot/init" "$work/init"
+cp "$out/drivers/block/nbd.ko" "$work/nbd.ko"
+cp "$out/drivers/md/dm-mod.ko" "$out/fs/f2fs/f2fs.ko" "$work/"
+"$tc/clang-r596125/bin/llvm-strip" --strip-debug "$work/nbd.ko" "$work/dm-mod.ko" "$work/f2fs.ko"
+# dmsetup и его библиотеки взяты с системы телефона (Arch Linux ARM), см. build/dsuroot.
+cp "$here"/build/dsuroot/{dmsetup,libdevmapper.so.1.02,libc.so.6,libm.so.6,ld-linux-aarch64.so.1} "$work/"
+cp "$here"/usbroot/dsu/dsu.{table,sha256,uuid} "$work/"
+"$tc/clang-r596125/bin/clang" --target=aarch64-linux-gnu -fuse-ld=lld -Os -static -nostdlib \
+    -fno-stack-protector -ffreestanding -Wl,-e,_start -o "$work/reboot-to" "$port/device/dodge/initramfs/reboot-to.c"
+cat >"$work/files" <<'CONTENTS'
+dir /. 0755 0 0
+dir /bin 0755 0 0
+dir /lib 0755 0 0
+dir /dev 0755 0 0
+dir /proc 0555 0 0
+dir /sys 0555 0 0
+dir /run 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+nod /dev/null 0666 0 0 c 1 3
+nod /dev/kmsg 0600 0 0 c 1 11
+file /bin/busybox root/usr/bin/busybox 0755 0 0
+file /bin/reboot-to reboot-to 0700 0 0
+file /lib/nbd.ko nbd.ko 0644 0 0
+file /lib/dm-mod.ko dm-mod.ko 0644 0 0
+file /lib/f2fs.ko f2fs.ko 0644 0 0
+dir /usr 0755 0 0
+slink /usr/lib /lib 0777 0 0
+dir /etc 0755 0 0
+file /bin/dmsetup dmsetup 0755 0 0
+file /lib/ld-linux-aarch64.so.1 ld-linux-aarch64.so.1 0755 0 0
+file /lib/libdevmapper.so.1.02 libdevmapper.so.1.02 0755 0 0
+file /lib/libc.so.6 libc.so.6 0755 0 0
+file /lib/libm.so.6 libm.so.6 0755 0 0
+file /etc/dsu.table dsu.table 0644 0 0
+file /etc/dsu.sha256 dsu.sha256 0644 0 0
+file /etc/dsu.uuid dsu.uuid 0644 0 0
+file /init init 0755 0 0
+CONTENTS
+gen=$out/usr/gen_init_cpio
+[[ -x $gen ]] || { gen=$work/gen_init_cpio; cc -O2 -o "$gen" "$kernel/sources/usr/gen_init_cpio.c"; }
+mkdir "$work/stage"
+(cd "$work" && "$gen" -t 0 files) | lz4 -l -9 -q >"$work/stage/initramfs.cpio.lz4"
+export STALLION_LZ4_ALIGN=$px/scripts/lib/align-stallion-lz4.py
+python3 "$STALLION_LZ4_ALIGN" "$work/stage/initramfs.cpio.lz4"
+python3 -I "$tc/libufdt/utils/src/mkdtboimg.py" create "$work/board-table.img" \
+    --page_size=4096 --id=0x61306 --rev=0x10000 "$out/stallion/board.dtbo"
+export CPIO=$work/empty-ramdisk
+cat >"$CPIO" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+packed=$(mktemp); trap 'rm -f -- "$packed"' EXIT
+cpio "$@" | lz4 -l -9 -q >"$packed"
+python3 "$STALLION_LZ4_ALIGN" "$packed"
+cat "$packed"
+WRAPPER
+chmod +x "$CPIO"
+"$port/packages/omamobile-boot-update/lib/omamobile-boot-images" \
+    --descriptor "$base/device.conf" --kernel "$out/arch/arm64/boot/Image" \
+    --dtbs "$out/arch/arm64/boot/dts" --overlays "$out/stallion" --dtbo "$work/board-table.img" \
+    --initramfs "$work/stage/initramfs.cpio.lz4" --avb-key "$tc/avb/test/data/testkey_rsa4096.pem" --out "$work/images"
+# Остальные четыре образа должны совпасть с уже записанным проверенным набором.
+# boot.img отличается от набора compact, когда ядро пересобрано с нашими патчами (kernel-patches/):
+# тогда он сохраняется рядом, а сверяются только три неизменных образа.
+for p in init_boot vendor_boot dtbo; do cmp "$work/images/$p.img" "$base/$p.img"; done
+cmp -s "$work/images/boot.img" "$base/boot.img" || { mkdir -p "$dest"; cp "$work/images/boot.img" "$dest/boot.img"; echo "boot.img differs from the compact set: saved as $dest/boot.img"; }
+cp "$work/stage/initramfs.cpio.lz4" "$base/device.conf" "$work/images/"
+mkdir "$work/unpacked"
+"$px/scripts/inspect-stallion-images" "$work/images" "$cache/recovery/CP3A.261005.005/boot-layout" "$work/unpacked" >"$work/inspection.log" ||
+    { tail -20 "$work/inspection.log" >&2; exit 1; }
+tail -2 "$work/inspection.log"
+run_stallion_qemu "$work/unpacked/Image" "$work/unpacked/initrd" \
+    "$(cat "$work/unpacked/cmdline") console=ttyAMA0 rdinit=/init panic=-1" "$work/qemu.log"
+grep -F 'usbroot: init reached PID 1 on linux,dummy-virt' "$work/qemu.log"
+grep -F 'reboot: Power down' "$work/qemu.log"
+mkdir -p "$dest"
+cp "$work/images/vendor_kernel_boot.img" "$work/stage/initramfs.cpio.lz4" "$work/inspection.log" "$work/qemu.log" "$dest/"
+(cd "$dest" && sha256sum vendor_kernel_boot.img initramfs.cpio.lz4 $(ls boot.img 2>/dev/null) >SHA256SUMS && ls -l)

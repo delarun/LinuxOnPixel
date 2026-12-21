@@ -1,0 +1,39 @@
+--- stage/usr/lib/systemd/system-sleep/omamobile-stallion-wifi	2026-12-21 17:28:40.801757257 +0400
++++ proposed/omamobile-stallion-wifi.networkmanager	2026-12-21 17:29:01.951839594 +0400
+@@ -1,6 +1,7 @@
+ #!/bin/bash
+ # SPDX-License-Identifier: MIT
+ # systemd-sleep hook for the Pixel 10a's BCM4383, the Pixel 9a's hook: the
++# (LinuxOnPixel variant of omamobile-stallion-wifi: iwd only if it ran.)
+ # same chip on the same PCIe link (device/tegu/WIFI-PLAN.md). The evidence
+ # below is the 9a's, untested on a 10a.
+ #
+@@ -36,14 +37,26 @@
+   return 1
+ }
+ 
++# LinuxOnPixel: the port's shell runs iwd; Plasma's NetworkManager here may
++# use wpa_supplicant, and an installed but unused iwd must not be started
++# next to it. So iwd is stopped and started again only if it was running;
++# NetworkManager itself picks the interface up when brcmfmac comes back.
++IWD_WAS=$RUNDIR/wifi-iwd-was-active
+ unload() {
+-  systemctl stop iwd
++  rm -f "$IWD_WAS"
++  if systemctl is-active -q iwd 2>/dev/null; then
++    : > "$IWD_WAS"
++    systemctl stop iwd
++  fi
+   timeout 20 rmmod brcmfmac_wcc brcmfmac 2>/dev/null || true
+ }
+ 
+ reload() {
+   loaded || modprobe brcmfmac
+-  systemctl start iwd
++  if [[ -e $IWD_WAS ]]; then
++    rm -f "$IWD_WAS"
++    systemctl start iwd
++  fi
+ }
+ 
+ mkdir -p "$RUNDIR"

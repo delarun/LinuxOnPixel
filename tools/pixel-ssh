@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# SSH на телефон, загруженный с корнем по USB (10.72.10.2, ключ из vm/state).
+here=$(cd "$(dirname -- "$0")/.." && pwd)
+exec ssh -F /dev/null -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
+    -o UserKnownHostsFile="$here/build/phone/known_hosts" -o ConnectTimeout=15 \
+    -i "$here/vm/state/id_ed25519" "${PIXEL_USER:-root}@10.72.10.2" "$@"

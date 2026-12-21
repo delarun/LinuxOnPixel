@@ -1,0 +1,46 @@
+From: LinuxOnPixel Deep-Sleep Project <noreply@local>
+Date: Mon, 21 Dec 2026 18:23:00 +0400
+Subject: [PATCH 4/4] scsi: ufs: exynos: restore IOCC shareability and ACG on
+ resume
+
+Stage 2 of deep-sleep/REPORT.md.
+
+On zuma/zumapro, zuma_ufs_drv_init() programs HCI_IOP_ACG_DISABLE and
+exynos_ufs_shareability() (SYSREG_HSI2 + 0x710 IOCC shareability) once at
+probe. During s2idle HSI2 stays powered, so those registers retain their
+values. During SYS_SLEEP (deep), HSI2 is powered down and loses both
+registers on resume.
+
+Restore exynos_ufs_shareability() and HCI_IOP_ACG_DISABLE in
+exynos_ufs_resume() whenever resuming from link-off (spm_lvl = 5), before
+link startup. Safe and idempotent in s2idle as well.
+
+Derived from Google's GPL-2.0-only ufs-exynos.c resume path and mainline
+drivers/ufs/host/ufs-exynos.c.
+
+Signed-off-by: LinuxOnPixel Deep-Sleep Project <noreply@local>
+---
+
+diff --git a/drivers/ufs/host/ufs-exynos.c b/drivers/ufs/host/ufs-exynos.c
+--- a/drivers/ufs/host/ufs-exynos.c
++++ b/drivers/ufs/host/ufs-exynos.c
+@@ -1911,6 +1911,17 @@
+ 		 */
+ 		pinctrl_pm_select_default_state(hba->dev);
+ 		phy_power_on(ufs->phy);
++		/*
++		 * SYS_SLEEP powers down HSI2, losing SYSREG IOCC shareability
++		 * and HCI_IOP_ACG_DISABLE programmed in drv_init().
++		 */
++		exynos_ufs_shareability(ufs);
++		if (ufs->drv_data->suspend == gs101_ufs_suspend) {
++			u32 reg = hci_readl(ufs, HCI_IOP_ACG_DISABLE);
++
++			hci_writel(ufs, reg & ~HCI_IOP_ACG_DISABLE_EN,
++				   HCI_IOP_ACG_DISABLE);
++		}
+ 	}
+ 
+ 	exynos_ufs_config_smu(ufs);
+-- 
+2.47.0

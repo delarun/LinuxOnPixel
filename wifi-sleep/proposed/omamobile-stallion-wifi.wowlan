@@ -1,0 +1,97 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# systemd-sleep hook for Pixel 10a (stallion) BCM4383 Wi-Fi across s2idle.
+#
+# Replaces /usr/lib/systemd/system-sleep/omamobile-stallion-wifi once Stage B/C
+# (hot resume + WoWLAN) is under test.
+#
+# Behaviour:
+#   - If /etc/omamobile/wifi-keep-across-sleep exists (and no fallback latch was
+#     tripped this boot), leaves brcmfmac loaded across sleep and logs whether
+#     the wake was a hot resume or a fallback re-probe.
+#   - Without the flag, or after a wake where Wi-Fi failed to return, falls back
+#     to unloading brcmfmac before sleep and reloading it afterwards (safe mode).
+#   - Compatible with NetworkManager + wpa_supplicant (does not start unused iwd).
+#
+# Rollback: rm -f /etc/omamobile/wifi-keep-across-sleep (reverts immediately to
+#           unload/reload around sleep without uninstalling the hook).
+
+root=${OMAMOBILE_STALLION_ROOT:-}
+KEEP=$root/etc/omamobile/wifi-keep-across-sleep
+RUNDIR=$root/run/omamobile
+FALLBACK=$RUNDIR/wifi-unload-across-sleep
+UNLOADED=$RUNDIR/wifi-unloaded-for-sleep
+IWD_WAS=$RUNDIR/wifi-iwd-was-active
+MARK=$RUNDIR/wifi-sleep-marker
+
+loaded() { lsmod | grep -c '^brcmfmac ' >/dev/null; }
+
+wifi_up() {
+  local i
+  for i in $(seq 1 20); do
+    ls "$root"/sys/bus/pci/drivers/brcmfmac/ 2>/dev/null | grep -c '^0000:' >/dev/null &&
+      ls "$root"/sys/class/ieee80211/ 2>/dev/null | grep -c . >/dev/null && return 0
+    sleep 1
+  done
+  return 1
+}
+
+unload() {
+  rm -f "$IWD_WAS"
+  if systemctl is-active -q iwd 2>/dev/null; then
+    : > "$IWD_WAS"
+    systemctl stop iwd
+  fi
+  timeout 20 rmmod brcmfmac_wcc brcmfmac 2>/dev/null || true
+}
+
+reload() {
+  loaded || modprobe brcmfmac
+  if [[ -e $IWD_WAS ]]; then
+    rm -f "$IWD_WAS"
+    systemctl start iwd
+  fi
+}
+
+log_resume_state() {
+  local wake_irq="?"
+  [[ -r "$root/sys/power/pm_wakeup_irq" ]] && wake_irq=$(cat "$root/sys/power/pm_wakeup_irq" 2>/dev/null || echo "?")
+  local summary
+  summary=$(dmesg | grep -E 'D3 ACK by|hot resume|resume check:|probing again|oob host-wake|Timeout on response for entering D3' | tail -n 5 | tr '\n' ';')
+  logger -t omamobile-stallion-wifi "post-sleep wake_irq=$wake_irq summary=${summary:-none}"
+}
+
+mkdir -p "$RUNDIR"
+case "$1" in
+  pre)
+    rm -f "$UNLOADED"
+    loaded || exit 0
+    if [[ -e $KEEP && ! -e $FALLBACK ]]; then
+      date +%s > "$MARK"
+      exit 0
+    fi
+    unload
+    : > "$UNLOADED"
+    ;;
+  post)
+    if [[ -e $UNLOADED ]]; then
+      rm -f "$UNLOADED"
+      reload
+      exit 0
+    fi
+    loaded || exit 0
+    log_resume_state
+    systemd-run --no-block --quiet --collect --unit=omamobile-stallion-wifi-check \
+      "$0" check 2>/dev/null || true
+    ;;
+  check)
+    if wifi_up; then
+      exit 0
+    fi
+    : > "$FALLBACK"
+    logger -t omamobile-stallion-wifi "Wi-Fi lost across sleep; reverting to unload around sleeps until reboot"
+    unload
+    reload
+    ;;
+esac
+exit 0

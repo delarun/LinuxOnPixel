@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Keep Pixel 10a awake while a voice call is ringing or active (Step 1).
+# Paired with omamobile-sitd.service: starts with sitd and stops when sitd stops.
+# Install to /usr/lib/systemd/system/ and enable with:
+#   systemctl daemon-reload && systemctl enable linuxonpixel-call-inhibit.service
+[Unit]
+Description=LinuxOnPixel: inhibit system sleep during active voice calls
+After=omamobile-sitd.service
+PartOf=omamobile-sitd.service
+ConditionPathExists=/usr/lib/linuxonpixel/call-inhibit.py
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/linuxonpixel/call-inhibit.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=omamobile-sitd.service

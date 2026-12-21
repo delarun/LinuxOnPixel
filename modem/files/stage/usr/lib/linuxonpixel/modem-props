@@ -1,0 +1,31 @@
+#!/bin/bash
+# LinuxOnPixel: write this phone's modem properties (modem/RUNBOOK.md, B3)
+# to /var/lib/omamobile-vendor/modem/props.conf, mode 0600, from the
+# bootloader's androidboot.cdt_hwid in /proc/bootconfig (else /proc/cmdline).
+# Prints no value. Per-phone: never copy the file off the phone.
+# Keys and their source: device/stallion/MODEM-PLAN.md:82 (the pinned port),
+# upstream/pixelinux/devices/stallion/modem/README.md:77.
+#   modem-props          refuses when the file exists
+#   modem-props --force  rewrites it
+set -euo pipefail
+out=/var/lib/omamobile-vendor/modem/props.conf
+[[ $EUID -eq 0 ]] || { echo "run as root"; exit 2; }
+[[ -e $out && ${1:-} != --force ]] && { echo "$out exists (use --force to rewrite)"; exit 1; }
+hw=$(sed -n 's/^androidboot\.cdt_hwid = "\([^"]*\)"$/\1/p' /proc/bootconfig 2>/dev/null | tail -1)
+if [[ -z $hw ]]; then
+  hw=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^androidboot\.cdt_hwid=//p' | tail -1)
+fi
+[[ $hw =~ ^[0-9A-Za-z_.:-]+$ ]] || { echo "no usable androidboot.cdt_hwid from the bootloader: stop (the CP firmware hangs without it)"; exit 1; }
+install -d -m 0700 "${out%/*}"
+umask 077
+tmp=$(mktemp "${out}.XXXXXX")
+{
+  echo "# This phone's modem properties (modem-props, $(date -I)); never copy off the phone."
+  echo "ro.hardware=stallion"
+  echo "ro.boot.hardware.platform=zumapro"
+  echo "ro.boot.cdt_hwid=$hw"
+  echo "persist.vendor.modem.cdt_hwid=$hw"
+} > "$tmp"
+mv -f "$tmp" "$out"
+sync "$out" 2>/dev/null || sync
+echo "wrote $out (4 properties; values not printed)"

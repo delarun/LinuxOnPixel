@@ -1,0 +1,46 @@
+# LinuxOnPixel: the packages named on the pacman command line (packages.txt), checked against
+# the live indexes on 2026-12-21: pkgs.omamobile.org/stable/aarch64 (= development, signed by
+# 20567593566EEEE2DD8864608632C8075EB94673), pkgs.omarchy.org/stable/aarch64 (unsigned index,
+# packages signed by 40DFB630FF42BCFFB047046CF0134EE680CAC571), mirror.archlinuxarm.org aarch64.
+# repo = where pacman takes it with our order [omamobile] > core/extra/alarm/aur > [omarchy].
+# name	repo	version	arch	download_bytes	installed_bytes
+omamobile-keyring	omamobile	20261026-1	any	5390	2295
+omarchy-keyring	omarchy	20261203-2	any	5378	2404
+omarchy	omamobile	4.5.0-3	aarch64	81669861	86571941
+omarchy-settings	omamobile	4.5.0-3	aarch64	1778846	10320250
+aquamarine	extra	0.16.0-2	aarch64	400680	1626172
+hyprland	omamobile	0.57.0-3.7	aarch64	53033345	67597964
+quickshell	omarchy	0.3.2.r7.g2b4501a-15	aarch64	2090643	7132032
+uwsm	extra	0.27.3-1	any	88196	343233
+omamobile-omarchy	omamobile	0.1.66-1	any	140412	549376
+omamobile-shell	omamobile	0.2.181-1	any	564844	2430813
+omamobile-apps	omamobile	0.2.4-1	any	8034	2344
+omamobile-owl-widgets	omamobile	0.1.3-1	any	412525	1657087
+squeekboard	extra	1.43.1-6	aarch64	1374260	6028290
+xdg-desktop-portal-hyprland	extra	1.5.0-3	aarch64	330052	1320499
+xdg-desktop-portal-gtk	extra	1.15.3-2	aarch64	116928	679830
+xdg-desktop-portal-gnome	extra	51.0-2	aarch64	241208	1476094
+grim	extra	1.5.0-2	aarch64	19256	71573
+slurp	extra	1.5.0-2	aarch64	18712	72261
+wl-clipboard	extra	1:2.3.0-1	aarch64	33496	152114
+brightnessctl	extra	0.5.1-3	aarch64	10940	69874
+pamixer	extra	1.6-3	aarch64	79916	286476
+playerctl	extra	2.4.1-5	aarch64	95592	677827
+imv	extra	5.0.1-3	aarch64	70284	413529
+nautilus	extra	51.2-1	aarch64	2271304	14866136
+xdg-utils	extra	1.2.1-2	any	60512	318150
+noto-fonts	extra	1:2026.12.01-1	any	27291500	112008533
+noto-fonts-emoji	extra	1:20260924-1	any	9639112	10734454
+woff2-font-awesome	extra	7.3.1-1	any	265900	265823
+ttf-jetbrains-mono-nerd-basic	omarchy	3.5.1-2	any	5554330	10301635
+yaru-icon-theme	omarchy	27.04.0-3	any	45530336	66488729
+gnome-themes-extra	extra	1:3.28-1	any	2485660	4438451
+libsecret	core	0.21.8.2-1	aarch64	176824	1353865
+gnome-keyring	extra	1:51.1-1	aarch64	694144	5021403
+hyprpicker	extra	0.4.8-1	aarch64	94500	401695
+hyprsunset	extra	0.4.0-3	aarch64	101756	333358
+wtype	extra	0.4-2	aarch64	10156	69529
+chromium	extra	159.0.8154.112-1	aarch64	133853064	483310854
+xdg-user-dirs	extra	0.20-1	aarch64	44136	275989
+mise-bin	omarchy	2026.12.14-1	aarch64	64288874	157060804
+desktop-file-utils	extra	0.29-1	aarch64	47600	353364

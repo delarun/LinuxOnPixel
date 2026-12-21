@@ -1,0 +1,43 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: put this kit's stage/ tree onto the phone's root, the way our
+# modem and audio stacks were placed: plain files no package owns, listed in
+# a manifest (path, type, sha256) so they can be checked and taken out again.
+# Refuses to overwrite a file that a package owns or that differs from the
+# kit's copy without --force.
+#   install-stage STAGE_DIR MANIFEST        (root; MANIFEST: omarchy-stage-manifest.tsv)
+#   install-stage --remove MANIFEST         (deletes exactly the listed files)
+set -euo pipefail
+die() { echo "install-stage: $*" >&2; exit 1; }
+[[ $(id -u) == 0 ]] || die "run as root"
+
+if [[ ${1:-} == --remove ]]; then
+  m=${2:?manifest}
+  awk -F'\t' 'NR > 1 && $2 == "file" { print $1 }' "$m" | while read -r p; do
+    [[ -f $p ]] || continue
+    pacman -Qoq "$p" >/dev/null 2>&1 && { echo "kept (owned by a package now): $p"; continue; }
+    rm -f -- "$p" && echo "removed $p"
+  done
+  exit 0
+fi
+
+stage=${1:?stage dir} m=${2:?manifest} force=${3:-}
+[[ -d $stage/etc && -d $stage/usr ]] || die "$stage is not a stage tree"
+[[ -f $m ]] || die "no manifest $m"
+# check first, write after
+while IFS=$'\t' read -r path type sum mode; do
+  [[ $type == file ]] || continue
+  src=$stage$path
+  [[ -f $src ]] || die "manifest names $path, not in $stage"
+  [[ $(sha256sum < "$src" | cut -d' ' -f1) == "$sum" ]] || die "$src differs from the manifest"
+  if owner=$(pacman -Qoq "$path" 2>/dev/null); then die "$path belongs to package $owner"; fi
+  if [[ -e $path && $force != --force ]] && ! cmp -s "$src" "$path"; then
+    die "$path exists with other content (look at it; --force replaces it)"
+  fi
+done < <(awk -F'\t' 'NR > 1' "$m")
+while IFS=$'\t' read -r path type sum mode; do
+  [[ $type == file ]] || continue
+  install -D -m "$mode" -o root -g root "$stage$path" "$path"
+  echo "placed $path"
+done < <(awk -F'\t' 'NR > 1' "$m")
+install -D -m 644 "$m" /var/lib/linuxonpixel/omarchy-stage-manifest.tsv

@@ -1,0 +1,32 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: check that the files we placed by hand (modem and audio
+# stacks, and this kit's stage tree) are still byte for byte ours and that no
+# package claims them. Read-only. Run on the phone, as root:
+#   verify-manifests modem-stage-manifest.tsv audio-stage-manifest.tsv omarchy-stage-manifest.tsv
+# Understands both manifest layouts (columns found by the header: path, type,
+# sha256). Prints only problems, then a count. Exit 1 on any problem.
+set -uo pipefail
+bad=0 n=0
+for m in "$@"; do
+  [[ -f $m ]] || { echo "no manifest $m"; bad=1; continue; }
+  while IFS=$'\t' read -r path type sum; do
+    [[ -n $path ]] || continue
+    n=$((n + 1))
+    case $type in
+      file)
+        if [[ ! -f $path ]]; then echo "MISSING  $path"; bad=1; continue; fi
+        got=$(sha256sum < "$path" | cut -d' ' -f1)
+        [[ $got == "$sum" ]] || { echo "CHANGED  $path"; bad=1; }
+        ;;
+      symlink) [[ -L $path ]] || { echo "NOT LINK $path"; bad=1; } ;;
+      dir) [[ -d $path ]] || { echo "NO DIR   $path"; bad=1; } ;;
+    esac
+    owner=$(pacman -Qoq "$path" 2>/dev/null) && { echo "OWNED by $owner: $path"; bad=1; }
+  done < <(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+                        /^#/ { next }
+                        ("tree" in col) && $(col["tree"]) != "stage" { next }   # stage-optional: other layouts
+                        { print $(col["path"]) "\t" $(col["type"]) "\t" $(col["sha256"]) }' "$m")
+done
+echo "checked $n entries: $([[ $bad == 0 ]] && echo all ok || echo PROBLEMS above)"
+exit $bad
