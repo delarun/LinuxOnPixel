@@ -1,0 +1,70 @@
+=== 1. Kernel & Wi-Fi identity ===
+Linux pixel 7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89 #1 SMP PREEMPT 2026-12-07 00:00:00 +0000 aarch64 GNU/Linux
+iface=wlp1s0 phy=phy2
+pcie_gs201_cp          45056  1 cpif
+brcmfmac_wcc           12288  0
+brcmfmac              368640  1 brcmfmac_wcc
+pcie_gs201             28672  0
+phy_zuma_pcie          20480  2
+
+=== 2. PCIe Root Port (0000:00:00.0) & Endpoint (0000:01:00.0) PM capabilities ===
+	Status: Cap+ 66MHz- UDF- FastB2B- ParErr- DEVSEL=fast >TAbort- <TAbort- <MAbort- >SERR- <PERR- INTx-
+	Capabilities: [40] Power Management version 3
+		Flags: PMEClk- DSI- D1- D2- AuxCurrent=375mA PME(D0+,D1-,D2-,D3hot+,D3cold+)
+		Status: D0 NoSoftRst+ PME-Enable- DSel=0 DScale=0 PME-
+		LnkCap:	Port #0, Speed 5GT/s, Width x1, ASPM L1, Exit Latency L1 unlimited
+		LnkSta:	Speed 5GT/s, Width x1
+---
+	Status: Cap+ 66MHz- UDF- FastB2B- ParErr- DEVSEL=fast >TAbort- <TAbort- <MAbort- >SERR- <PERR- INTx-
+	Capabilities: [48] Power Management version 3
+		Flags: PMEClk- DSI- D1+ D2+ AuxCurrent=0mA PME(D0+,D1+,D2+,D3hot+,D3cold+)
+		Status: D0 NoSoftRst+ PME-Enable- DSel=0 DScale=2 PME-
+		LnkCap:	Port #0, Speed 5GT/s, Width x1, ASPM L1, Exit Latency L1 <32us
+		LnkSta:	Speed 5GT/s, Width x1
+		Status:	InProgress-
+			Status:	NegoPending- InProgress-
+
+=== 3. Broadcom vendor BAR windows & PMCSR (setpci) ===
+BAR0_WIN(0x80)=0x18001000 BAR1_WIN(0x84)=0x00800000 PMCSR(0x4c)=0x4008
+
+=== 4. PCI sysfs PM & wakeup state ===
+  0000:00:00.0/power/wakeup = disabled
+  0000:00:00.0/power/control = auto
+  0000:00:00.0/d3cold_allowed = 1
+  0000:00:00.0/power_state = D0
+  0000:01:00.0/power/wakeup = disabled
+  0000:01:00.0/power/control = on
+  0000:01:00.0/d3cold_allowed = 1
+  0000:01:00.0/power_state = D0
+
+=== 5. brcmfmac debugfs features & fwcap ===
+  /sys/kernel/debug/brcmfmac/0000:01:00.0/features not readable (mount debugfs or run as root)
+
+=== 6. iw WoWLAN & link status ===
+
+=== 7. brcmfmac parameters & sleep hook ===
+  alternative_fw_path = 
+  debug = 0
+  roamoff = 0
+  wifi-keep-across-sleep: ABSENT
+total 28
+drwxr-xr-x  2 root root 4096 Dec 21 13:28 .
+drwxr-xr-x 29 root root 4096 Dec 21 13:28 ..
+-rwxr-xr-x  1 root root 2134 Dec 21 09:22 omamobile-modem-sit
+-rwxr-xr-x  1 root root 2998 Dec 21 13:28 omamobile-stallion-cpuidle
+-rwxr-xr-x  1 root root 2953 Dec 21 13:28 omamobile-stallion-nfc
+-rwxr-xr-x  1 root root 3045 Dec 21 15:10 omamobile-stallion-wifi
+-rwxr-xr-x  1 root root 1236 Nov  5 03:09 unmount-fuse
+  56:          4          0          0          0          0          0          0          0  GICv3                    106 Level     s2mpg14-pmic
+  57:          2          0          0          0          0          0          0          0  s2mpg14-pmic              10 Edge      rtc-alarm0
+  59:          0          0          0          0          0          0          0          0  gpa4                       0 Edge      Power
+  79:          2          0          0          0          0          0          0          0  gpa5                       6 Edge      host_wake
+  82:      47723          0          0          0          0          0          0          0  gs201-pcie-intx            0 Edge      PCIe PME, aerdrv, PCIe bwctrl, brcmf_pcie_intr
+  85:          0          0          0          0          0          0          0          0  GICv3                    446 Level     gs201-pcie-cp
+  86:          0          0          0          0          0          0          0          0  GICv3                    449 Level     12100000.pcie
+  87:          0          0          0          0          0          0          0          0  GICv3                    450 Level     12100000.pcie
+  88:          0          0          0          0          0          0          0          0  GICv3                    451 Level     12100000.pcie
+  89:          0          0          0          0          0          0          0          0  GICv3                    452 Level     12100000.pcie
+  91:        121          0          0          0          0          0          0          0  gpa5                       1 Level     cp2ap_wakeup
+  92:          0          0          0          0          0          0          0          0  gpa5                       2 Level     phone_active
+  93:          0          0          0          0          0          0          0          0  gpa5                       4 Level     kepler_spi_irq_handler

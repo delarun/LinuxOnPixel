@@ -27,7 +27,7 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c b/drive
 index 7345bd4..2e2bd1b 100644
 --- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
-@@ -4373,6 +4373,60 @@ static void brcmf_report_wowl_wakeind(struct wiphy *wiphy, struct brcmf_if *ifp)
+@@ -4373,6 +4373,62 @@ static void brcmf_report_wowl_wakeind(struct wiphy *wiphy, struct brcmf_if *ifp)
  
  #endif /* CONFIG_PM */
  
@@ -44,6 +44,8 @@ index 7345bd4..2e2bd1b 100644
 +			u8 buf[sizeof(struct brcmf_pkt_filter_le) + 1];
 +			struct brcmf_pkt_filter_le *pf =
 +				(struct brcmf_pkt_filter_le *)buf;
++			u8 *mp = buf + offsetof(struct brcmf_pkt_filter_le,
++						u.pattern.mask_and_pattern);
 +
 +			memset(buf, 0, sizeof(buf));
 +			pf->id = cpu_to_le32(BRCMF_SUSPEND_UNICAST_FILTER_ID);
@@ -52,8 +54,8 @@ index 7345bd4..2e2bd1b 100644
 +			pf->u.pattern.offset = cpu_to_le32(0);
 +			pf->u.pattern.size_bytes = cpu_to_le32(1);
 +			/* Match Ethernet dst_mac[0] I/G bit == 0 (unicast only) */
-+			pf->u.pattern.mask_and_pattern[0] = 0x01;
-+			pf->u.pattern.mask_and_pattern[1] = 0x00;
++			mp[0] = 0x01;
++			mp[1] = 0x00;
 +
 +			err = brcmf_fil_iovar_data_set(ifp, "pkt_filter_add",
 +						       buf, sizeof(buf));

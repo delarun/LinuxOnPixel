@@ -45,12 +45,7 @@ echo "  All scripts passed syntax checks."
 echo "=== 2. git apply --check on K/ (individual 0001, 0002 & stacked 0001..0003) ==="
 git -C "$S" apply --check "$here/patches/0001-"*.patch
 git -C "$S" apply --check "$here/patches/0002-"*.patch
-git -C "$S" apply --check "$here/patches/0001-"*.patch \
-                          "$here/patches/0002-"*.patch \
-                          "$here/patches/0003-"*.patch
-echo "  git apply --check PASSED."
 
-echo "=== 3. Stacked patch apply + compile-check of patched brcmfmac C files ==="
 PATCHED_FILES=(
     "drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c"
     "drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.h"
@@ -63,10 +58,15 @@ for rel in "${PATCHED_FILES[@]}"; do
     cp "$S/$rel" "$work/src/$rel"
 done
 
+git -C "$work/src" init -q
 for p in "$here/patches/"0*.patch; do
-    echo "  Applying stacked $(basename "$p")..."
-    patch --batch -p1 --fuzz=0 -d "$work/src" < "$p"
+    echo "  git apply --check + apply: $(basename "$p")"
+    git -C "$work/src" apply --check "$p"
+    git -C "$work/src" apply "$p"
 done
+echo "  git apply --check (individual + stacked 0001..0003) PASSED."
+
+echo "=== 3. Compile-check of patched brcmfmac C files ==="
 
 compile_staged() {
     local rel=$1

@@ -1,6 +1,6 @@
-From 8a4dd11909276ed0a5f8b4ce27ddd3ae3c18883f Mon Sep 17 00:00:00 2001
+From c23ca4ac1f9a70da5b764e8df2fc3dc16f1149f1 Mon Sep 17 00:00:00 2001
 From: LinuxOnPixel <linuxonpixel@localhost>
-Date: Mon, 21 Dec 2026 19:47:43 +0400
+Date: Mon, 21 Dec 2026 19:50:09 +0400
 Subject: [PATCH 1/3] wifi: brcmfmac: pcie: restore BAR windows and check
  shared RAM on D3 resume
 
@@ -17,11 +17,11 @@ Restore BAR0/BAR1 windows before the liveness check, guard against dead-link
 pcie_no_d3 module parameter (default false) to keep PCI PMCSR in D0 while
 still sending firmware D3_INFORM for chips whose D3hot->D0 triggers reset.
 ---
- .../broadcom/brcm80211/brcmfmac/pcie.c        | 46 ++++++++++++++++++-
- 1 file changed, 45 insertions(+), 1 deletion(-)
+ .../broadcom/brcm80211/brcmfmac/pcie.c        | 42 ++++++++++++++++++-
+ 1 file changed, 41 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
-index 976a343..3c91f09 100644
+index 976a343..6d8c75f 100644
 --- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
 @@ -49,6 +49,11 @@
@@ -36,14 +36,14 @@ index 976a343..3c91f09 100644
  
  enum brcmf_pcie_state {
  	BRCMFMAC_PCIE_STATE_DOWN,
-@@ -419,6 +424,7 @@ struct brcmf_pciedev_info {
- 	const char *d3_ack_via;
- 	bool irq_allocated;
- 	bool wowl_enabled;
+@@ -384,6 +389,7 @@ struct brcmf_otp_params {
+ 
+ struct brcmf_pciedev_info {
+ 	bool restricted_dma;
 +	bool no_d3_set;
- 	u8 dma_idx_sz;
- 	void *idxbuf;
- 	u32 idxbuf_sz;
+ 	enum brcmf_pcie_state state;
+ 	bool in_irq;
+ 	struct pci_dev *pdev;
 @@ -3333,6 +3339,10 @@ brcmf_pcie_probe(struct pci_dev *pdev, const struct pci_device_id *id)
  		return ret;
  
@@ -64,16 +64,7 @@ index 976a343..3c91f09 100644
  	kfree(devinfo);
  	dev_set_drvdata(&pdev->dev, NULL);
  }
-@@ -3609,6 +3621,8 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
- 	struct brcmf_pciedev_info *devinfo;
- 	struct brcmf_bus *bus;
- 	struct pci_dev *pdev;
-+	u32 intmask, shared_addr = 0;
-+	bool alive = false;
- 	int err;
- 
- 	brcmf_dbg(PCIE, "Enter\n");
-@@ -3617,8 +3631,38 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+@@ -3617,8 +3629,36 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
  	devinfo = bus->bus_priv.pcie->devinfo;
  	brcmf_dbg(PCIE, "Enter, dev=%p, bus=%p\n", dev, bus);
  
@@ -87,29 +78,27 @@ index 976a343..3c91f09 100644
 +	brcmf_pcie_srpwr_request(devinfo);
 +	brcmf_pcie_set_bar_coherent(devinfo);
 +
-+	intmask = brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->intmask);
-+	if (devinfo->ci && devinfo->ci->ramsize >= 4 &&
-+	    devinfo->shared.tcm_base_address)
-+		shared_addr = brcmf_pcie_read_ram32(devinfo,
-+						    devinfo->ci->ramsize - 4);
-+
-+	/*
-+	 * Reject 0xffffffff (link down / inaccessible BAR). On PCIe core
-+	 * rev >= 64 (e.g. BCM4383), brcmfmac only programs mailboxmask
-+	 * (0xC34) and intmask (0xC14) may legally read 0 while firmware is
-+	 * alive in TCM; verify liveness via the shared-RAM pointer as well.
-+	 */
-+	if (intmask != 0xffffffff && shared_addr != 0xffffffff)
-+		alive = (intmask != 0) ||
-+			(devinfo->shared.tcm_base_address &&
-+			 shared_addr == devinfo->shared.tcm_base_address);
-+
-+	dev_dbg(dev, "resume check: intmask=0x%08x shared_addr=0x%08x (expect 0x%08x) alive=%d\n",
-+		intmask, shared_addr, devinfo->shared.tcm_base_address, alive);
-+
  	/* Check if device is still up and running, if so we are ready */
 -	if (brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->intmask) != 0) {
-+	if (alive) {
++	if (({
++		u32 intmask = brcmf_pcie_read_reg32(devinfo,
++						    devinfo->reginfo->intmask);
++		u32 shared_addr = 0;
++		bool alive = false;
++
++		if (devinfo->ci && devinfo->ci->ramsize >= 4 &&
++		    devinfo->shared.tcm_base_address)
++			shared_addr = brcmf_pcie_read_ram32(devinfo,
++							    devinfo->ci->ramsize - 4);
++		if (intmask != 0xffffffff && shared_addr != 0xffffffff)
++			alive = (intmask != 0) ||
++				(devinfo->shared.tcm_base_address &&
++				 shared_addr == devinfo->shared.tcm_base_address);
++		dev_dbg(dev, "resume check: intmask=0x%08x shared_addr=0x%08x (expect 0x%08x) alive=%d\n",
++			intmask, shared_addr, devinfo->shared.tcm_base_address,
++			alive);
++		alive;
++	})) {
  		brcmf_dbg(PCIE, "Try to wakeup device....\n");
  		/*
  		 * With mailbox data as control messages there is no D0 inform:

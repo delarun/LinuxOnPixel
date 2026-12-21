@@ -1,6 +1,6 @@
-From 67351d99cc6512445d6a377dc1a4d2874a692577 Mon Sep 17 00:00:00 2001
+From 1605b214e7373fd8a51ce934bec6bafd93bd8150 Mon Sep 17 00:00:00 2001
 From: LinuxOnPixel <linuxonpixel@localhost>
-Date: Mon, 21 Dec 2026 19:47:43 +0400
+Date: Mon, 21 Dec 2026 19:50:09 +0400
 Subject: [PATCH 3/3] wifi: brcmfmac: pcie: add optional out-of-band host-wake
  IRQ
 
@@ -17,7 +17,7 @@ pm_wakeup_event() in the ISR, and disarm on resume.
  1 file changed, 66 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
-index 3c91f09..c7882fe 100644
+index 6d8c75f..b2835bc 100644
 --- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
 @@ -20,6 +20,8 @@
@@ -30,9 +30,9 @@ index 3c91f09..c7882fe 100644
  #include <linux/swiotlb.h>
  #include <linux/unaligned.h>
 @@ -425,6 +427,9 @@ struct brcmf_pciedev_info {
+ 	const char *d3_ack_via;
  	bool irq_allocated;
  	bool wowl_enabled;
- 	bool no_d3_set;
 +	int oob_wake_irq;
 +	bool oob_wake_armed;
 +	atomic_t oob_wake_count;
@@ -128,7 +128,7 @@ index 3c91f09..c7882fe 100644
  	return 0;
  }
  
-@@ -3631,6 +3688,14 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+@@ -3629,6 +3686,14 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
  	devinfo = bus->bus_priv.pcie->devinfo;
  	brcmf_dbg(PCIE, "Enter, dev=%p, bus=%p\n", dev, bus);
  

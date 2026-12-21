@@ -140,7 +140,7 @@ static int wlan_host_wake_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	priv->dev = dev;
-	priv->gpiod = devm_gpiod_get_optional(dev, "host-wake", GPIOD_IN);
+	priv->gpiod = devm_gpiod_get_optional(dev, "host-wake", GPIOD_ASIS);
 	if (IS_ERR(priv->gpiod))
 		return dev_err_probe(dev, PTR_ERR(priv->gpiod),
 				     "failed to get host-wake GPIO\n");

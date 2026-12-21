@@ -11,7 +11,7 @@
 
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/interrupt-controller/irq.h>
-#include <dt-bindings/pinctrl/samsung.h>
+#include <exynos/exynos-pinctrl.h>
 
 &pinctrl_far_alive {
 	wlan_host_wake_pins: wlan-host-wake-pins {
