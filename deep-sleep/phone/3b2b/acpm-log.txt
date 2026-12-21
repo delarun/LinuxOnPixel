@@ -1,0 +1,68 @@
+STATES_MIF|TOP - 0x7c5bf4 | 0x467f79
+          pd-apm - 0x0	          pd-cmu - 0x0	       pd-cpucl0 - 0x0	       pd-cpucl1 - 0x0	
+       pd-cpucl2 - 0x0	          pd-g3d - 0x10	pd-embedded_cpucl0 - 0x10	pd-embedded_cpucl1 - 0x0	
+pd-embedded_cpucl2 - 0x0	 pd-embedded_g3d - 0x10	         pd-dpub - 0x10	        pd-dpuf0 - 0x10	
+        pd-dpuf1 - 0x10	          pd-g2d - 0x10	          pd-gdc - 0x10	          pd-gse - 0x10	
+         pd-mcsc - 0x10	          pd-mfc - 0x10	         pd-rgbp - 0x10	          pd-tnr - 0x10	
+         pd-yuvp - 0x10	          pd-aoc - 0x10	          pd-aur - 0x10	           pd-bw - 0x10	
+           pd-eh - 0x10	        pd-ispfe - 0x10	          pd-tpu - 0x10	         pd-mif0 - 0x0	
+         pd-mif1 - 0x0	         pd-mif2 - 0x0	         pd-mif3 - 0x0	         pd-misc - 0x0	
+        pd-nocl0 - 0x10	       pd-nocl1a - 0x10	       pd-nocl1b - 0x10	      pd-nocl2aa - 0x10	
+      pd-nocl2ab - 0x10	         pd-hsi0 - 0x10	         pd-hsi1 - 0x80	         pd-hsi2 - 0x10	
+       pd-peric0 - 0x0	       pd-peric1 - 0x0	          pd-s2d - 0x10	
+[UP] CUR_SEQ0 - 454086630
+[DOWN] CUR_SEQ0 - DONE
+APSOC|MIF_CNT_SLEEP- 96861 | 29081
+APSOC|MIF_CNT_SICD - 0 | 926169139
+SEQ_STAT - APSOC_SEQ_down, MIF_SEQ_down, CL0_off, CL1_off, CL2_off
+[UP] CUR_SEQ0 - 454086630
+[DOWN] CUR_SEQ0 - DONE
+access_type: CUR_SEQ1 - 884135331, index: 0
+MIF REF_COUNT:0
+MIF REQ_MASTER - 
+[   8.671592] [I] [ACPM_LOG] 16433847-caeb4fc--20260924073226
+[   8.672046] [D] [ACPM_LOG] 1a9c26d87 CODE  deff 3d PC    681b 7b CODE  2300
+[   8.672798] [D] [ACPM_LOG] 1a9c26ccf CODE  b103 47 R12 2 83 R11 0
+[   8.673484] [D] [ACPM_LOG] 1a9c26c08 R10 0 3c R09 0 80 R08 0
+[   8.674138] [D] [ACPM_LOG] 1a9c26b4c R07 0 44 R06 0 80 R05 0
+[   8.674793] [D] [ACPM_LOG] 1a9c26a88 R04 0 3c R03 0 80 R02 0
+[   8.675454] [D] [ACPM_LOG] 1a9c269cc R01 0 44 R00 6c 80 PC(R15) 13836
+[   8.676179] [D] [ACPM_LOG] 1a9c2690a LR(r14) 7407 3c SP(r13) ad0c 7f dump ff
+[   8.676937] [D] [ACPM_LOG] 1a9c26825 wait_val 0 31 bit 6 69 addr 154629a4
+[   8.677700] [D] [ACPM_LOG] 1a9c26795 fsm_step 10 32 pdn_err 23 1770093 PMLKIDLE 27
+[   8.678508] [D] [ACPM_LOG] 1a84b66a8 PMLKIDLE 2 5c PMLKACKL 29 b6 PMLKACKL 28
+[   8.679281] [D] [ACPM_LOG] 1a84b6598 PMLKACKL 1f 5a PMLKACKL 24 b4 PMLKACKL 23
+[   8.680082] [D] [ACPM_LOG] 1a84b648a PMLKACKL 27 5a PMLKACKL 2 fc PMLKACKH 29
+[   8.680856] [D] [ACPM_LOG] 1a84b6334 PMLKACKH 28 5a PMLKACKH 1f b4 PMLKACKH 24
+[   8.681635] [D] [ACPM_LOG] 1a84b6226 PMLKACKH 23 5a PMLKACKH 27 b4 PMLKACKH 2
+[   8.682407] [D] [ACPM_LOG] 1a84b6000 PMLKIDLE 29 5a PMLKIDLE 28 b4 PMLKIDLE 1f
+[   8.683189] [D] [ACPM_LOG] 1a84b5ef2 PMLKIDLE 24 5a PMLKIDLE 23 b4 PMLKIDLE 27
+[   8.683971] [D] [ACPM_LOG] 1a84b5de4 PMLKIDLE 2 5c PMLKACKL 29 b6 PMLKACKL 28
+[   8.684742] [D] [ACPM_LOG] 1a84b5cd4 PMLKACKL 1f 5a PMLKACKL 24 b4 PMLKACKL 23
+[   8.685523] [D] [ACPM_LOG] 1a84b5bc6 PMLKACKL 27 5a PMLKACKL 2 fc PMLKACKH 29
+[   8.686296] [D] [ACPM_LOG] 1a84b5a70 PMLKACKH 28 5a PMLKACKH 1f b4 PMLKACKH 24
+[   8.687075] [D] [ACPM_LOG] 1a84b5962 PMLKACKH 23 5a PMLKACKH 27 b4 PMLKACKH 2
+[   8.687846] [D] [ACPM_LOG] 1a84aaeed ent_soc+ 9 cf ent_cpd- abcde230 f7 nncpu_d- 0
+[   8.688657] [D] [ACPM_LOG] 1a84aad95 nncpu_vd- 0 28 nncpu_vd+ 0 1a28 sav-PDBGCLK 2
+[   8.689457] [D] [ACPM_LOG] 1a84a91a4 nncpu_d+ 0 180 ent_cpd+ abcde210 1f2 slc_slp- 0
+[   8.690290] [D] [ACPM_LOG] 1a8491bf8 slc_slp+ c 52 entpwmd+ abcde419 c21 WR_DS--- 10116f93
+[   8.691139] [D] [ACPM_LOG] 1a8490cb8 WR_DS+++ 10116f91 43 RD_DS--- 10116fd3 3f7 RD_DS+++ 10116001
+[   8.692027] [D] [ACPM_LOG] 1a8490879 WR_DS--- 10114b93 31f WR_DS+++ 10114b91 362 RD_DS--- 10114bd3
+[   8.692924] [D] [ACPM_LOG] 1a8490163 RD_DS+++ 10114001 48 WR_DS--- 117f93 367 WR_DS+++ 117f91
+[   8.693788] [D] [ACPM_LOG] 1a848fdb9 RD_DS--- 117fd3 3b4 RD_DS+++ 117001 428 minlk- 1000006
+[   8.694637] [D] [ACPM_LOG] 1a848f891 dvfsupv 1000003a 29 dvfsupv 36 5e setv 408339c
+[   8.695447] [D] [ACPM_LOG] 1a848f7fa minlk+ 1000006 2d minlk- 600000c 95 dvfsupv 20000063
+[   8.696290] [D] [ACPM_LOG] 1a848f73b dvfsupv 41 36 setv 309402a 6f minlk+ 600000c
+[   8.697088] [D] [ACPM_LOG] 1a848f353 ramp 7a12 38 WR_DS--- 118423 356 WR_DS+++ 118421
+[   8.697910] [D] [ACPM_LOG] 1a848efb9 RD_DS--- 117fd3 3b3 RD_DS+++ 117001 424 dvfsupv 60000042
+[   8.698769] [D] [ACPM_LOG] 1a848eb64 dvfsupv 38 36 setv 86470 68 setv-3 86470
+[   8.699710] [D] [ACPM_LOG] 1a848d6f5 pscdcio 4 15a pscdci 4 b8de WR_DS--- 10116fc3
+[   8.700513] [D] [ACPM_LOG] 1a8481af8 WR_DS+++ 10116fc1 43 RD_DS--- 10116f83 3f7 RD_DS+++ 10116001
+[   8.701406] [D] [ACPM_LOG] 1a84816b9 WR_DS--- 10114bc3 31f WR_DS+++ 10114bc1 362 RD_DS--- 10114b83
+[   8.702302] [D] [ACPM_LOG] 1a8480fa3 RD_DS+++ 10114001 48 WR_DS--- 117fc3 367 WR_DS+++ 117fc1
+[   8.703167] [D] [ACPM_LOG] 1a8480bf9 RD_DS--- 117f83 3b3 RD_DS+++ 117001 eec pllmi 44
+[   8.703991] [D] [ACPM_LOG] 1a847f4a9 WR_DS--- 10116f93 31f WR_DS+++ 10116f91 362 RD_DS--- 10116fd3
+[   8.704918] [D] [ACPM_LOG] 1a847ed93 RD_DS+++ 10116001 48 WR_DS--- 10114b93 367 WR_DS+++ 10114b91
+[   8.705809] [D] [ACPM_LOG] 1a847e9e9 RD_DS--- 10114bd3 3b4 RD_DS+++ 10114001 3fc WR_DS--- 117f93
+[   8.706695] [D] [ACPM_LOG] 1a847e2ce WR_DS+++ 117f91 43 RD_DS--- 117fd3 3f6 RD_DS+++ 117001
+[   8.707545] [D] [ACPM_LOG] 1a847d997 ramp 124f8 38 WR_DS--- 10117243 356 WR_DS+++ 10117241
