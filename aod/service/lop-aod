@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""lop-aod: always-on display clock for LinuxOnPixel (test service).
+
+A full-screen black Wayland layer-shell overlay with a dim clock, for any
+compositor that speaks wlr-layer-shell (Hyprland now, niri later, also KWin
+and Phosh). It redraws once a minute, so the compositor commits one frame a
+minute; with the panel's low-power mode in the kernel (aod/NOTES.md) the
+display controller can stop between those frames.
+
+Burn-in protection (OLED):
+  * the clock walks: every minute it moves by a few pixels in a random
+    direction, inside a box well away from the camera cutout and the edges;
+    every ORBIT_JUMP minutes it jumps to a fresh random spot in that box;
+  * dim grey, thin font, no static element: the date and the battery line
+    move with the clock;
+  * brightness drops to a low level while AOD is shown and comes back after;
+  * AOD switches itself off after max_hours (default 8) of continuous use.
+
+Control (a Unix socket in $XDG_RUNTIME_DIR/lop-aod.sock, one line per request):
+  lop-aod                       run the service (systemd user unit)
+  lop-aod ctl on|off|toggle|status
+A tap on the clock screen also switches it off.
+
+Options (environment, for the test phase):
+  LOP_AOD_BRIGHTNESS   backlight level while shown, raw units (default 40 of 3826)
+  LOP_AOD_BACKLIGHT    backlight device name (default: the first in /sys/class/backlight)
+  LOP_AOD_MAX_HOURS    auto-off after this many hours (default 8)
+"""
+import ctypes
+import os
+import random
+import socket
+import subprocess
+import sys
+import time
+
+SOCK = os.path.join(os.environ.get('XDG_RUNTIME_DIR', '/tmp'), 'lop-aod.sock')
+
+
+def ctl(cmd):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(5)
+        s.connect(SOCK)
+        s.sendall((cmd + '\n').encode())
+        print(s.makefile().readline().strip())
+
+
+if len(sys.argv) >= 3 and sys.argv[1] == 'ctl':
+    ctl(sys.argv[2])
+    sys.exit(0)
+
+# gtk4-layer-shell must be loaded before libwayland-client.
+ctypes.CDLL('libgtk4-layer-shell.so')
+import gi  # noqa: E402
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
+gi.require_version('Gtk4LayerShell', '1.0')
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
+
+BRIGHTNESS = int(os.environ.get('LOP_AOD_BRIGHTNESS', '40'))
+MAX_HOURS = float(os.environ.get('LOP_AOD_MAX_HOURS', '8'))
+ORBIT_STEP = 6          # px (logical) per minute
+ORBIT_JUMP = 15         # minutes between big jumps
+CSS = b"""
+window.lop-aod, window.lop-aod > * { background-color: #000000; }
+.lop-aod-time { color: #8c8c8c; font-family: "Noto Sans"; font-weight: 200; font-size: 64px; }
+.lop-aod-date { color: #6e6e6e; font-family: "Noto Sans"; font-weight: 300; font-size: 15px; }
+.lop-aod-info { color: #5a5a5a; font-family: "Noto Sans"; font-weight: 300; font-size: 12px; }
+"""
+
+
+def backlight_dev():
+    name = os.environ.get('LOP_AOD_BACKLIGHT')
+    if name:
+        return name
+    try:
+        return sorted(os.listdir('/sys/class/backlight'))[0]
+    except (OSError, IndexError):
+        return None
+
+
+def battery_line():
+    base = '/sys/class/power_supply'
+    try:
+        for d in sorted(os.listdir(base)):
+            p = os.path.join(base, d)
+            if open(os.path.join(p, 'type')).read().strip() == 'Battery':
+                cap = open(os.path.join(p, 'capacity')).read().strip()
+                st = open(os.path.join(p, 'status')).read().strip()
+                return f'{cap}%' + (' ⚡' if st == 'Charging' else '')
+    except OSError:
+        pass
+    return ''
+
+
+class Aod(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id='org.linuxonpixel.Aod',
+                         flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.win = None
+        self.shown = False
+        self.saved_brightness = None
+        self.dev = backlight_dev()
+        self.pos = None
+        self.minutes = 0
+        self.tick_id = None
+        self.shown_since = 0
+
+    # --- service ---------------------------------------------------------
+    def do_activate(self):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.hold()
+        self.start_socket()
+        print('lop-aod: ready, socket', SOCK, 'backlight', self.dev, flush=True)
+
+    def start_socket(self):
+        try:
+            os.unlink(SOCK)
+        except FileNotFoundError:
+            pass
+        self.srv = Gio.SocketService()
+        self.srv.add_address(Gio.UnixSocketAddress.new(SOCK), Gio.SocketType.STREAM,
+                             Gio.SocketProtocol.DEFAULT, None)
+        self.srv.connect('incoming', self.on_incoming)
+        self.srv.start()
+
+    def on_incoming(self, _srv, conn, _src):
+        stream = Gio.DataInputStream.new(conn.get_input_stream())
+        line, _ = stream.read_line_utf8(None)
+        cmd = (line or '').strip()
+        if cmd == 'on':
+            self.show()
+        elif cmd == 'off':
+            self.hide()
+        elif cmd == 'toggle':
+            self.hide() if self.shown else self.show()
+        reply = 'on' if self.shown else 'off'
+        conn.get_output_stream().write_all((reply + '\n').encode(), None)
+        conn.close(None)
+        return True
+
+    # --- backlight -------------------------------------------------------
+    def bl(self, *args):
+        if not self.dev:
+            return None
+        try:
+            return subprocess.run(['brightnessctl', '-q', '-m', '-d', self.dev, *args],
+                                  capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    def dim(self):
+        cur = self.bl('g')
+        if cur and cur.isdigit():
+            self.saved_brightness = int(cur)
+        self.bl('set', str(BRIGHTNESS))
+
+    def undim(self):
+        if self.saved_brightness is not None:
+            self.bl('set', str(self.saved_brightness))
+            self.saved_brightness = None
+
+    # --- window ----------------------------------------------------------
+    def build(self):
+        win = Gtk.Window(application=self)
+        win.add_css_class('lop-aod')
+        LayerShell.init_for_window(win)
+        LayerShell.set_namespace(win, 'lop-aod')
+        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
+        for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM,
+                     LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+            LayerShell.set_anchor(win, edge, True)
+        LayerShell.set_exclusive_zone(win, -1)
+        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.NONE)
+        self.fixed = Gtk.Fixed()
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.lt = Gtk.Label(css_classes=['lop-aod-time'])
+        self.ld = Gtk.Label(css_classes=['lop-aod-date'])
+        self.li = Gtk.Label(css_classes=['lop-aod-info'])
+        for w in (self.lt, self.ld, self.li):
+            self.box.append(w)
+        self.fixed.put(self.box, 0, 0)
+        win.set_child(self.fixed)
+        tap = Gtk.GestureClick()
+        tap.connect('released', lambda *a: self.hide())
+        win.add_controller(tap)
+        self.win = win
+
+    def area(self):
+        """The box the clock may wander in: logical px, away from the cutout and edges."""
+        mons = Gdk.Display.get_default().get_monitors()
+        geo = mons.get_item(0).get_geometry() if mons.get_n_items() else None
+        w, h = (geo.width, geo.height) if geo else (360, 808)
+        _, bw = self.box.measure(Gtk.Orientation.HORIZONTAL, -1)[:2]
+        _, bh = self.box.measure(Gtk.Orientation.VERTICAL, -1)[:2]
+        x0, x1 = int(w * 0.08), max(int(w * 0.92) - bw, int(w * 0.08))
+        y0, y1 = int(h * 0.18), max(int(h * 0.62) - bh, int(h * 0.18))
+        return x0, x1, y0, y1
+
+    def step_position(self, jump=False):
+        x0, x1, y0, y1 = self.area()
+        if self.pos is None or jump:
+            self.pos = [random.randint(x0, x1), random.randint(y0, y1)]
+        else:
+            self.pos[0] += random.choice((-1, 1)) * ORBIT_STEP
+            self.pos[1] += random.choice((-1, 1)) * ORBIT_STEP
+            self.pos[0] = min(max(self.pos[0], x0), x1)
+            self.pos[1] = min(max(self.pos[1], y0), y1)
+        self.fixed.move(self.box, *self.pos)
+
+    def update(self):
+        now = time.localtime()
+        self.lt.set_text(time.strftime('%H:%M', now))
+        self.ld.set_text(time.strftime('%a, %d %b', now))
+        self.li.set_text(battery_line())
+        self.minutes += 1
+        self.step_position(jump=(self.minutes % ORBIT_JUMP == 0))
+
+    def schedule(self):
+        # wake right after the next minute boundary
+        delay = 60 - time.time() % 60 + 0.2
+        self.tick_id = GLib.timeout_add(int(delay * 1000), self.on_tick)
+
+    def on_tick(self):
+        self.tick_id = None
+        if not self.shown:
+            return False
+        if MAX_HOURS and time.monotonic() - self.shown_since > MAX_HOURS * 3600:
+            print('lop-aod: max_hours reached, off', flush=True)
+            self.hide()
+            return False
+        self.update()
+        self.schedule()
+        return False
+
+    def show(self):
+        if self.shown:
+            return
+        if self.win is None:
+            self.build()
+        self.shown = True
+        self.shown_since = time.monotonic()
+        self.minutes = 0
+        self.pos = None
+        self.win.present()
+        self.lt.set_text(time.strftime('%H:%M'))
+        GLib.idle_add(lambda: (self.step_position(jump=True), False)[1])
+        self.update()
+        self.dim()
+        self.schedule()
+        print('lop-aod: on', flush=True)
+
+    def hide(self):
+        if not self.shown:
+            return
+        self.shown = False
+        if self.tick_id:
+            GLib.source_remove(self.tick_id)
+            self.tick_id = None
+        self.undim()
+        self.win.set_visible(False)
+        print('lop-aod: off', flush=True)
+
+    def do_shutdown(self):
+        self.undim()
+        try:
+            os.unlink(SOCK)
+        except OSError:
+            pass
+        Gtk.Application.do_shutdown(self)
+
+
+if __name__ == '__main__':
+    sys.exit(Aod().run([sys.argv[0]]))

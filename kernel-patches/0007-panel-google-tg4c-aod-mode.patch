@@ -1,0 +1,141 @@
+--- a/drivers/gpu/drm/panel/panel-google-tg4c.c
++++ b/drivers/gpu/drm/panel/panel-google-tg4c.c
+@@ -133,6 +133,22 @@
+ 	struct delayed_work lhbm_off;
+ 	u16 brightness;
+ 	enum tg4c_id id;
++	/* AOD (low-power idle mode): 0 off, else an index into tg4c_aod_levels */
++	unsigned int aod;
++	/* the panel's 0x53 (control display) before AOD, restored after */
++	u8 ctrl_display;
++};
++
++/*
++ * AOD levels, as Google's panel-gs-tg4c.c (tegu, android16) bins them: the
++ * brightness is written at offset 4 of 0x51 while the panel is in idle mode.
++ * 1: "night" 2 nit, 2: "low" 10 nit, 3: "high" 50 nit.
++ */
++static const u8 tg4c_aod_levels[][2] = {
++	{ 0x00, 0x00 },
++	{ 0x00, 0x03 },
++	{ 0x07, 0xb2 },
++	{ 0x0f, 0xfe },
+ };
+ 
+ static inline struct tg4c *to_tg4c(struct drm_panel *panel)
+@@ -320,6 +336,7 @@
+ 	if (!tg4c_check_id(ctx))
+ 		return -ENODEV;
+ 	ctx->lhbm = false;	/* sleep ends it */
++	ctx->aod = 0;		/* and AOD: the next wake is a cold init */
+ 	mipi_dsi_dcs_enter_sleep_mode_multi(&dsi_ctx);
+ 	mipi_dsi_msleep(&dsi_ctx, 120);
+ 	if (!dsi_ctx.accum_err)
+@@ -339,6 +356,8 @@
+ 	guard(mutex)(&ctx->lock);
+ 	if (!ctx->awake || !tg4c_check_id(ctx))
+ 		return -ENODEV;
++	if (ctx->aod)
++		return -EBUSY;
+ 	/* LHBM fails away from 120 Hz: end it first (Google's tg4c does too) */
+ 	if (hz != 120)
+ 		tg4c_lhbm_set(ctx, false);
+@@ -406,8 +425,8 @@
+ 
+ 	guard(mutex)(&ctx->lock);
+ 	ctx->brightness = brightness;
+-	/* asleep: the level is kept and sent with the next update */
+-	if (!ctx->awake)
++	/* asleep or in AOD: the level is kept and sent with the next update */
++	if (!ctx->awake || ctx->aod)
+ 		return 0;
+ 	if (!tg4c_check_id(ctx))
+ 		return -ENODEV;
+@@ -457,7 +476,87 @@
+ }
+ static DEVICE_ATTR_RO(local_hbm_max_timeout);
+ 
++/*
++ * Lock held. Enter, change or leave AOD with Google's tg4c sequences
++ * (tg4c_lp_cmds, the binned LP levels and tg4c_set_nolp_mode). The frame
++ * last sent stays on the panel; the display controller may keep sending
++ * frames or stop, the panel shows whichever came last.
++ */
++static int tg4c_aod_set(struct tg4c *ctx, unsigned int level)
++{
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++	u8 v;
++
++	if (level == ctx->aod)
++		return 0;
++	if (level) {
++		if (!ctx->aod) {
++			tg4c_lhbm_set(ctx, false);
++			if (mipi_dsi_dcs_read(ctx->dsi, MIPI_DCS_GET_CONTROL_DISPLAY, &v, 1) == 1)
++				ctx->ctrl_display = v;
++			else
++				ctx->ctrl_display = 0x20;
++			/* disable dimming, AOD Hclk, enter idle */
++			mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x53, 0x20);
++			mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xff, 0xaa, 0x55, 0xa5, 0x81);
++			mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x6f, 0x0e);
++			mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf5, 0x20);
++			mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_ENTER_IDLE_MODE);
++		}
++		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x6f, 0x04);
++		mipi_dsi_dcs_write_var_seq_multi(&dsi_ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
++						 tg4c_aod_levels[level][0],
++						 tg4c_aod_levels[level][1]);
++	} else {
++		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_EXIT_IDLE_MODE);
++		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xff, 0xaa, 0x55, 0xa5, 0x81);
++		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x6f, 0x0e);
++		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf5, 0x2b);
++		tg4c_write_rate(&dsi_ctx, ctx->hz);
++		mipi_dsi_dcs_write_var_seq_multi(&dsi_ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
++						 ctx->brightness >> 8, ctx->brightness & 0xff);
++		mipi_dsi_dcs_write_var_seq_multi(&dsi_ctx, MIPI_DCS_WRITE_CONTROL_DISPLAY,
++						 ctx->ctrl_display);
++	}
++	if (dsi_ctx.accum_err)
++		return dsi_ctx.accum_err;
++	dev_info(&ctx->dsi->dev, "AOD %s (level %u)\n", level ? "on" : "off", level);
++	ctx->aod = level;
++	return 0;
++}
++
++static ssize_t aod_mode_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct tg4c *ctx = bl_get_data(to_backlight_device(dev));
++
++	return sysfs_emit(buf, "%u\n", ctx->aod);
++}
++
++static ssize_t aod_mode_store(struct device *dev, struct device_attribute *attr,
++			      const char *buf, size_t count)
++{
++	struct tg4c *ctx = bl_get_data(to_backlight_device(dev));
++	unsigned int level;
++	int ret;
++
++	ret = kstrtouint(buf, 0, &level);
++	if (ret)
++		return ret;
++	if (level >= ARRAY_SIZE(tg4c_aod_levels))
++		return -EINVAL;
++
++	guard(mutex)(&ctx->lock);
++	if (!ctx->awake || !ctx->display_on)
++		return -ENODEV;
++	if (!tg4c_check_id(ctx))
++		return -ENODEV;
++	ret = tg4c_aod_set(ctx, level);
++	return ret ?: count;
++}
++static DEVICE_ATTR_RW(aod_mode);
++
+ static struct attribute *tg4c_bl_attrs[] = {
++	&dev_attr_aod_mode.attr,
+ 	&dev_attr_local_hbm_mode.attr,
+ 	&dev_attr_local_hbm_max_timeout.attr,
+ 	NULL

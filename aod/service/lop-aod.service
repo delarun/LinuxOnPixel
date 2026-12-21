@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# LinuxOnPixel: always-on display clock (test). A layer-shell overlay, so it works
+# under any wlr-layer-shell compositor (Hyprland, niri, KWin, Phosh).
+#   systemctl --user enable --now lop-aod.service
+#   lop-aod ctl on|off|toggle|status
+[Unit]
+Description=LinuxOnPixel always-on display clock (test)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/lop-aod
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,179 @@
+--- a/drivers/gpu/drm/google/gs-decon.c
++++ b/drivers/gpu/drm/google/gs-decon.c
+@@ -183,6 +183,23 @@
+ MODULE_PARM_DESC(screen_off,
+ 		 "With the CRTC off: 0 = send black frames (default), 1 = stop sending frames, 2 = also put the panel to sleep");
+ 
++/*
++ * AOD self refresh: with the CRTC on, DECON sends a frame only when a commit
++ * changes the picture, then masks its trigger again; the panel (command mode)
++ * shows the last frame from its own memory in between. Meant for the AOD
++ * screen, whose picture changes once a minute. Off by default.
++ */
++static bool self_refresh;
++static struct gs_decon *gs_decon_sr;	/* the DECON this applies to */
++static int self_refresh_set(const char *val, const struct kernel_param *kp);
++static const struct kernel_param_ops self_refresh_ops = {
++	.set = self_refresh_set,
++	.get = param_get_bool,
++};
++module_param_cb(self_refresh, &self_refresh_ops, &self_refresh, 0644);
++MODULE_PARM_DESC(self_refresh,
++		 "AOD: send frames only when the picture changes, the panel holds the last one (default off)");
++
+ static bool fbdev;
+ module_param(fbdev, bool, 0444);
+ MODULE_PARM_DESC(fbdev,
+@@ -361,6 +378,12 @@
+ 	unsigned int max_hz;
+ 	unsigned int hz;
+ 
++	/* AOD self refresh: serialises trigger changes, the masking work */
++	struct mutex sr_lock;
++	struct delayed_work sr_freeze;
++	bool sr_frozen;
++	bool crtc_active;
++
+ 	/* screen off: DECON's trigger masked, panel asleep; shutting down */
+ 	bool trigger_masked;
+ 	bool panel_asleep;
+@@ -796,6 +819,56 @@
+ 	dc->trigger_masked = !run;
+ }
+ 
++/* sr_lock held: let frames run again after self refresh */
++static void gs_decon_sr_unfreeze(struct gs_decon *dc)
++{
++	if (!dc->sr_frozen)
++		return;
++	gs_decon_set_trigger(dc, true);
++	dc->sr_frozen = false;
++}
++
++/* Mask the trigger once the last frame has gone out and no flip waits. */
++static void gs_decon_sr_freeze_work(struct work_struct *work)
++{
++	struct gs_decon *dc = container_of(to_delayed_work(work), struct gs_decon, sr_freeze);
++	unsigned long flags;
++	bool pending;
++
++	guard(mutex)(&dc->sr_lock);
++	if (!READ_ONCE(self_refresh) || !dc->crtc_active || dc->sr_frozen || dc->trigger_masked)
++		return;
++	spin_lock_irqsave(&dc->lock, flags);
++	pending = dc->event || dc->flip_pending;
++	spin_unlock_irqrestore(&dc->lock, flags);
++	if (pending) {
++		mod_delayed_work(system_wq, &dc->sr_freeze, msecs_to_jiffies(20));
++		return;
++	}
++	gs_decon_wait_frame_done(dc);
++	gs_decon_set_trigger(dc, false);
++	dc->sr_frozen = true;
++}
++
++static int self_refresh_set(const char *val, const struct kernel_param *kp)
++{
++	struct gs_decon *dc = READ_ONCE(gs_decon_sr);
++	int ret = param_set_bool(val, kp);
++
++	if (ret || !dc)
++		return ret;
++	if (READ_ONCE(self_refresh)) {
++		mod_delayed_work(system_wq, &dc->sr_freeze, 0);
++	} else {
++		cancel_delayed_work_sync(&dc->sr_freeze);
++		mutex_lock(&dc->sr_lock);
++		gs_decon_sr_unfreeze(dc);
++		mutex_unlock(&dc->sr_lock);
++	}
++	dev_info(dc->dev, "self refresh %s\n", READ_ONCE(self_refresh) ? "on" : "off");
++	return 0;
++}
++
+ /* Tensor G4 leaves refresh masked; start it only after the IRQs are ready. */
+ static void gs_decon_start_boot_trigger(struct gs_decon *dc)
+ {
+@@ -1043,6 +1116,15 @@
+ 	struct drm_pending_vblank_event *event = crtc->state->event;
+ 	unsigned long flags;
+ 
++	/* self refresh: let this commit's frame out, mask again after it */
++	if (READ_ONCE(self_refresh) || dc->sr_frozen) {
++		mutex_lock(&dc->sr_lock);
++		gs_decon_sr_unfreeze(dc);
++		mutex_unlock(&dc->sr_lock);
++		if (READ_ONCE(self_refresh))
++			mod_delayed_work(system_wq, &dc->sr_freeze, msecs_to_jiffies(60));
++	}
++
+ 	if (!event)
+ 		return;
+ 	crtc->state->event = NULL;
+@@ -1067,8 +1149,16 @@
+ static void gs_decon_crtc_atomic_enable(struct drm_crtc *crtc,
+ 					struct drm_atomic_commit *state)
+ {
+-	gs_decon_screen_on(drm_to_decon(crtc->dev));
++	struct gs_decon *dc = drm_to_decon(crtc->dev);
++
++	mutex_lock(&dc->sr_lock);
++	gs_decon_screen_on(dc);
++	dc->sr_frozen = false;
++	dc->crtc_active = true;
++	mutex_unlock(&dc->sr_lock);
+ 	drm_crtc_vblank_on(crtc);
++	if (READ_ONCE(self_refresh))
++		mod_delayed_work(system_wq, &dc->sr_freeze, msecs_to_jiffies(60));
+ }
+ 
+ static void gs_decon_crtc_atomic_disable(struct drm_crtc *crtc,
+@@ -1076,6 +1166,13 @@
+ {
+ 	struct gs_decon *dc = drm_to_decon(crtc->dev);
+ 
++	/* self refresh: frames run again, so the black frame below goes out */
++	cancel_delayed_work_sync(&dc->sr_freeze);
++	mutex_lock(&dc->sr_lock);
++	gs_decon_sr_unfreeze(dc);
++	dc->crtc_active = false;
++	mutex_unlock(&dc->sr_lock);
++
+ 	/*
+ 	 * DECON keeps running: stopping it needs the full init to restart,
+ 	 * which this driver does not have. Scan out black instead, at 60 Hz
+@@ -1442,6 +1539,8 @@
+ 	spin_lock_init(&dc->lock);
+ 	init_waitqueue_head(&dc->frame_wq);
+ 	INIT_DELAYED_WORK(&dc->flip_timeout, gs_decon_flip_timeout);
++	INIT_DELAYED_WORK(&dc->sr_freeze, gs_decon_sr_freeze_work);
++	mutex_init(&dc->sr_lock);
+ 	platform_set_drvdata(pdev, dc);
+ 
+ 	ret = of_reserved_mem_region_to_resource_byname(dev->of_node,
+@@ -1569,6 +1668,8 @@
+ 	ret = drm_dev_register(&dc->drm, 0);
+ 	if (ret)
+ 		goto err_kms;
++	if (dc->dsim)
++		WRITE_ONCE(gs_decon_sr, dc);
+ 
+ 	/*
+ 	 * Without an fbdev console nothing draws until a client (Plymouth,
+@@ -1603,6 +1704,8 @@
+ {
+ 	struct gs_decon *dc = platform_get_drvdata(pdev);
+ 
++	if (READ_ONCE(gs_decon_sr) == dc)
++		WRITE_ONCE(gs_decon_sr, NULL);
+ 	if (dc->kms) {
+ 		if (dc->soc->vt_switch_fbdev_only)
+ 			pm_vt_switch_unregister(&pdev->dev);
+@@ -1612,6 +1715,7 @@
+ 		/* no DRM buffer may still be scanned out once they are freed */
+ 		gs_decon_park(dc);
+ 		cancel_delayed_work_sync(&dc->flip_timeout);
++		cancel_delayed_work_sync(&dc->sr_freeze);
+ 		/* leave the panel lit and the frames running, as at boot */
+ 		gs_decon_screen_on(dc);
+ 	}

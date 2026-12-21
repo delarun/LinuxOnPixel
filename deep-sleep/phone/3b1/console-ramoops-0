@@ -1,0 +1,1947 @@
+[   0.000000] [I] [GS] secure payload loading took 0ms
+[   0.000000] [I] [GS] platform info binded: true
+[   0.000000] [I] [GS] platform info: 061306010000
+[   7.539273] [I] [MAIN] 
+welcome to lk/MP
+
+[   7.539306] [I] [MAIN] boot args 0x1 0x0 0x0 0x0
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.540072] [I] [GS] acpm locks regulators
+[   7.540128] [I] [GS] Soc Product ID: 0x09875
+[   7.540167] [I] [GS] Soc rev: A1
+[   7.540199] [I] [GS] Soc ID: 0x10b52c3dea48
+[   7.540237] [I] [GS] DVFS version: 2
+[   7.540274] [E] [LNXDBG] magic_number must be 0xcceeddff but 0x00000000
+[   7.540332] [E] [LNXDBG] vendor magic_number must be 0xcceeddff but 0x00000000
+[   7.540426] [I] [PMIC] S2MPG_M CHIPID read: 0x10
+[   7.540493] [I] [PMIC] S2MPG_S CHIPID read: 0x10
+[   7.540563] [I] [PMIC] S2MPG_M PWRONSRC read: 0x4
+[   7.540641] [I] [PMIC] S2MPG_M OFFSRC1 read: 0x10
+[   7.540714] [I] [PMIC] S2MPG_M OFFSRC2 read: 0x0
+[   7.540783] [I] [PMIC] S2MPG_M RTC_WTSR read: 0x7e
+[   7.540833] [I] [PMIC] S2MPG_M INT1: 0x30
+[   7.540866] [I] [PMIC] S2MPG_M INT2: 0x0
+[   7.540897] [I] [PMIC] S2MPG_M INT3: 0x0
+[   7.540928] [I] [PMIC] S2MPG_M INT4: 0x0
+[   7.540965] [I] [PMIC] S2MPG_M INT5: 0x0
+[   7.541030] [I] [PMIC] S2MPG_S OFFSRC1 read: 0x11
+[   7.541075] [I] [PMIC] S2MPG_S INT1: 0x83
+[   7.541107] [I] [PMIC] S2MPG_S INT2: 0x0
+[   7.541139] [I] [PMIC] S2MPG_S INT3: 0x0
+[   7.541169] [I] [PMIC] S2MPG_S INT4: 0x0
+[   7.541204] [I] [PMIC] S2MPG_S INT5: 0x0
+APC Bootmetrics:
+  BL1: MT:1 / DT:ENTRY / 103856 us
+  BL1: MT:2 / DT:LOAD  / 7376 us
+  BL1: MT:F / DT:EXIT  / 142256 us
+  PBL: MT:1 / DT:ENTRY / 142384 us
+  PBL: MT:2 / DT:LOAD  / 19456 us
+  PBL: MT:F / DT:EXIT  / 207064 us
+  BL2: MT:1 / DT:ENTRY / 208632 us
+  BL2: MT:2 / DT:LOAD  / 160 us
+  BL2: MT:3 / DT:LOAD  / 152 us
+  BL2: MT:4 / DT:CHECK / 336480 us
+  BL2: MT:5 / DT:CHECK / 2096 us
+  BL2: MT:6 / DT:LOAD  / 6811664 us
+  BL2: MT:7 / DT:CHECK / 6907120 us
+  BL2: MT:8 / DT:CHECK / 6907264 us
+  BL2: MT:9 / DT:LOAD  / 44528 us
+  BL2: MT:A / DT:LOAD  / 31400 us
+  BL2: MT:B / DT:LOAD  / 299080 us
+  BL2: MT:C / DT:LOAD  / 8 us
+  BL2: MT:F / DT:EXIT  / 7331576 us
+  PBL: MT:3 / DT:LOAD  / 81688 us
+  PBL: MT:4 / DT:LOAD  / 27928 us
+  PBL: MT:5 / DT:LOAD  / 5968 us
+  PBL: MT:6 / DT:CHECK / 7462336 us
+  PBL: MT:7 / DT:CHECK / 7462472 us
+  EL3: MT:1 / DT:ENTRY / 7465248 us
+  EL3: MT:D / DT:CHECK / 7480840 us
+  EL3: MT:E / DT:CHECK / 7527336 us
+  EL3: MT:F / DT:EXIT  / 7527368 us
+APC Breadcrumbs(v2.4):
+ stages(S): 0000404F / 0000404F
+  flags(S): 000022C0 / 000022C0
+stages(NS): 00005FFE / 00005004
+ flags(NS): 0000D400 / 0000D400
+    status: 00000000 / 00000000
+    device: 00000001 / 00000001
+   tmutrip: 00000000 / 00000000
+     reset: 00180000 / 00180000
+[   7.542199] [E] [DBGC] GSA Breadcrumb:
+00000000 0000000d 00000000 00000000  |................|
+00000000 00000000 00000001           |............    |
+[   7.542338] [I] [DPM] SBDP initialized: chipid allowed=0, dpm_state=0x0000
+[   7.542396] [E] [DPM] check header failed
+[   7.542530] [I] [dev] initializing device i2c:usi00
+[   7.542575] [I] [I2C] usi00: version 2.2
+[   7.542627] [I] [dev] initializing device i2c:usi04
+[   7.542667] [I] [I2C] usi04: version 2.2
+[   7.542715] [I] [dev] initializing device i2c:usi06
+[   7.542760] [I] [I2C] usi06: version 2.2
+[   7.542808] [I] [dev] initializing device i2c:usi09
+[   7.542849] [I] [I2C] usi09: version 2.2
+[   7.542901] [I] [dev] initializing device i2cm:i2cm0
+[   7.542947] [I] DVFS init
+[   7.545186] [I] DVFS init done
+[   7.545220] [I] [UFS] UFS EVT version 0
+[   7.545265] [I] [UFS] controller version 3.0 found
+[   7.545308] [I] [UFS] capabilities 0x1383ff1f
+[   7.545523] [I] [UFS] UFS device found
+zuma_ufs_device_init_done
+[   7.545573] [E] [UFS] ufshc_notify done
+[   7.545644] [I] [UFS] ufshc_power_mode_change HS gear 4
+[   7.555841] [I] [UFS] ufshc: bBootLunEn 0x2
+[   7.555961] [I] [UFS] UFS device SKhynix HN8T05DEHKX073 version 3.1
+[   7.556012] [I] [UFS] Enabled LUNs found 4
+[   7.556070] [I] [UFS] UFS device total size 127984992256
+[   7.556157] [I] [UFS] Temp too high enabled
+[   7.556234] [I] [UFS] Temp too low enabled
+[   7.556690] [I] [UFS] Write Booster: available buffer=0x0 lifetime=0x1 current buffer=0x1e00
+[   7.556779] [I] [RIPCURRENTPRO] boot slot: b
+[   7.558542] [I] [A/B] slot data a: 0x00001a02
+[   7.558577] [I] [A/B] slot data b: 0x00001402
+[   7.559170] [I] [RIPCURRENTPRO] platform info: 061306010000
+[   7.559357] [I] [dev] initializing device cs40l2x:cs40l26
+[   7.566348] [I] [CS40L2x] CS40L26 found
+[   7.568017] [I] [dev] initializing device nfc:st21nfc
+[   7.569895] [I] [MAX77759] tcpc vendor id 56
+[   7.569931] [I] TCPM: C implementation is used
+[   7.570879] [BMS] found 77779 on usi6
+[   7.570910] [BMS] bms_init init usi10 as sec_i2c
+[   7.570948] [I] [dev] initializing device i2c:usi10
+[   7.570987] [I] [I2C] usi10: version 2.2
+[   7.571337] [I] [MAX77779fg] FG device name 0x5100
+[   7.571691] [I] [MAX77779fg] FG firmware 3.26 (rev: 0x02), TestProgramRev: 62
+[   7.572159] [I] [BMS] [max77779fg] SOC(61), VCELL(4042), INOW(106), IAVG(207)
+[   7.572737] [I] [BMS] fship 0x0
+[   7.572861] [I] [BMS] master disconnect reason 0x0
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.575743] [I] [FUSE] LCS state:PRODUCTION
+[   7.575961] [I] [RIPCURRENTPRO] saving ddr training data
+[   7.577211] [I] [FFU] no valid file
+[TMU:0] 62
+[TMU:1] 59
+[   7.614791] [I] [BOOTREASON_HIST] cur=0xcafe, prev=0xcbea
+[   7.618098] [I] [DSIM] dsim_probe dsim0+
+[   7.618139] [I] [DSIM] using data lane count(4)
+[   7.638877] [E] [DSIM] dsim0 wait phy pll stable
+[   7.655993] [I] [DPU] Succeeded to read panel product id : 0x3580a040
+[   7.656042] [E] [DPU] is_compatible is not defined!
+[   7.656081] [I] [DPU] panel_rev: 0x1000
+[   7.656216] [I] [DSIM] use panel google-staea for dsim0
+[   7.656256] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
+[   7.656308] [I] [DSIM] dsim_probe dsim1+
+[   7.656344] [I] [DSIM] using data lane count(4)
+[   7.656415] [E] [DSIM] dsim1 wait phy pll stable
+[   7.707326] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
+[   7.707373] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
+[   7.707412] [E] [DSIM] dsim fail to get panel operation
+[   7.707487] [E] [DSIM] dsim has error.
+[   7.707517] [E] [DSIM] dsim_probe -: dsim1 probe failed.
+[   7.707556] [I] [DSIM] dsim1 probe was failed
+[   7.707588] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
+[   7.723795] [E] [DSIM] dsim0 wait phy pll stable
+[   7.738746] [E] [RIPCURRENTPRO] [   8.651890] [I] [DSS] -------------------- DSS LOGS START --------------------
+[PRE] reset message: APC Watchdog Early
+[PRE] RST_STAT: 0x80 - SYSTEM_SWRESET_SYSTEM
+[PRE] GSA_RESET_STATUS: 0x10 - GSA_INTERMEDIATE_RESET
+[PRE] Reboot reason: 0xcbea - APC Watchdog Early
+[PRE] Reboot mode: 0xfc - Bootloader
+[   8.654693] [DSS] APC Breadcrumbs(v2.4):
+ stages(S): 0000404F / 00004030
+  flags(S): 000022C0 / 000022C0
+stages(NS): 00005FFE / 00005004
+ flags(NS): 0000D400 / 0000D400
+    status: 00000000 / 000000FC
+    device: 00000001 / 00000001
+   tmutrip: 00000000 / 00000000
+     reset: 00180000 / 00000080
+[   8.656466] [E] [DBGC] GSA Breadcrumb:
+00000000 0e00000d 00000000 00000000  |................|
+00000000 00000000 00000010           |............    |
+[   8.658182] [I] [DBGC] ACPM GPR DUMP - NOT AVAILABLE
+STATES_MIF|TOP - 0x585bf4 | 0x667f73
+
+          pd-apm - 0x0	          pd-cmu - 0x0	       pd-cpucl0 - 0x0	       pd-cpucl1 - 0x0	
+       pd-cpucl2 - 0x0	          pd-g3d - 0x10	pd-embedded_cpucl0 - 0x10	pd-embedded_cpucl1 - 0x0	
+pd-embedded_cpucl2 - 0x0	 pd-embedded_g3d - 0x10	         pd-dpub - 0x10	        pd-dpuf0 - 0x10	
+        pd-dpuf1 - 0x10	          pd-g2d - 0x10	          pd-gdc - 0x10	          pd-gse - 0x10	
+         pd-mcsc - 0x10	          pd-mfc - 0x10	         pd-rgbp - 0x10	          pd-tnr - 0x10	
+         pd-yuvp - 0x10	          pd-aoc - 0x10	          pd-aur - 0x10	           pd-bw - 0x10	
+           pd-eh - 0x10	        pd-ispfe - 0x10	          pd-tpu - 0x10	         pd-mif0 - 0x0	
+         pd-mif1 - 0x0	         pd-mif2 - 0x0	         pd-mif3 - 0x0	         pd-misc - 0x0	
+        pd-nocl0 - 0x10	       pd-nocl1a - 0x10	       pd-nocl1b - 0x10	      pd-nocl2aa - 0x10	
+      pd-nocl2ab - 0x10	         pd-hsi0 - 0x10	         pd-hsi1 - 0x10	         pd-hsi2 - 0x10	
+       pd-peric0 - 0x0	       pd-peric1 - 0x0	          pd-s2d - 0x10	
+
+[UP] CUR_SEQ0 - 503770477
+[DOWN] CUR_SEQ0 - DONE
+APSOC_CNT - 86837
+APSOC|MIF_CNT_SLEEP- 96861 | 29081
+APSOC|MIF_CNT_SICD - 0 | 926169139
+CURR_POWERMODE - 959460914
+CPU_STAT - cpu0:on, cpu1:off, cpu2:off, cpu3:off, cpu4:on, cpu5:off, cpu6:off, cpu7:off
+SEQ_STAT - APSOC_SEQ_down, MIF_SEQ_down, CL0_off, CL1_off, CL2_off
+[UP] CUR_SEQ0 - 503770477
+[DOWN] CUR_SEQ0 - DONE
+access_type: CUR_SEQ1 - 696569452, index: 0
+hotplug_flag - cpu0:out, cpu1:in, cpu2:out, cpu3:in, cpu4:out, cpu5:in, cpu6:out, cpu7:in, 
+MIF REF_COUNT:0
+MIF REQ_MASTER - 
+CURR_POWERMODE - 959460914
+EHLD core status
+Core0:  (unknown b7febba3)
+Core1:  (unknown eefbbf56)
+Core2:  (unknown 527d51f3)
+Core3:  (unknown 87eff1ff)
+Core4:  (unknown 21fcb6ff)
+Core5:  (unknown 7a54f7e8)
+Core6:  (unknown d55d43dd)
+Core7:  (unknown 72e3feb0)
+[   8.676368] [I] [DSS] ***** S2D Info Block ********************************************************
+[   8.677240] [I] [DSS] S2D Magic didn't detect - s2d validity check failed!
+[   8.677780] [I] [DSS] Additional information:
+[   8.678251] [I] [DSS]    S2D status: Not triggered
+[   8.678671] [I] [DSS] *****************************************************************************
+[   8.679348] [I] [DSS] Core reg status and PC:
+[   8.679728] [I] [DSS]        /- Power state  - +:On -:Off
+[   8.680173] [I] [DSS]        |/- Recorded by - P:panic A:arraydump S:s2d _:none
+[   8.680740] [I] [DSS]        ||/- IRQ        - O:enabled X:disabled _:n/a
+[   8.681273] [I] [DSS]        |||/- FIQ       - O:enabled X:disabled _:n/a
+[   8.681804] [I] [DSS] core#  ||||
+[   8.682120] [I] [DSS]   0    -___ N/A
+[   8.682561] [I] [DSS]   1    -___ N/A
+[   8.682980] [I] [DSS]   2    -___ N/A
+[   8.683397] [I] [DSS]   3    -___ N/A
+[   8.683815] [I] [DSS]   4    -___ N/A
+[   8.684233] [I] [DSS]   5    -___ N/A
+[   8.684652] [I] [DSS]   6    -___ N/A
+[   8.685072] [I] [DSS]   7    -___ N/A
+[   8.685491] [LNXDBG] PCSR iteration magic is invalid: fff71d
+APC cpu contexts:
+Core0 is off
+[   8.688334] [E] Discarding ramdump file gsa_sram_key.lst flag 0
+[   8.688758] [E] [GSA] fail to add gsa_sram_key.lst to ramdump sub-file, -8
+[   8.689716] [E] [BL31] Invalid bl31 log reserved region: bypass
+
+[   8.690237] [E] [PBLLOG] Invalid pbl log reserved region: bypass
+
+[   8.690736] [DSS] PSCI Breadcrumbs(v2.0):
+[   8.691118] [DSS] Core0: 000049f6 / 00000000
+[   8.691596] [DSS] Core1: 000049f6 / 00000000
+[   8.692076] [DSS] Core2: 000049f6 / 00000000
+[   8.692555] [DSS] Core3: 000049f6 / 00000000
+[   8.693032] [DSS] Core4: 000049f6 / 00000000
+[   8.693510] [DSS] Core5: 000049f6 / 00000000
+[   8.693990] [DSS] Core6: 000049f6 / 00000000
+[   8.694469] [DSS] Core7: 000049f6 / 00000000
+[   8.694949] [LNXDBG] WDT FIQ info:
+[   8.695214] [LNXDBG] core# type    raw-magic   elr
+[   8.695570] [LNXDBG]     0-7   N/A
+[   8.695922] [I] [DSS] linux debug info is not valid
+[   8.696342] [E] [LNXDBG] cdd_param is out of boundary
+[   8.696752] [I] [DSS] Last AVB: avb_ret=ERROR_VERIFICATION
+[   8.697239] [I] [DSS] Last AVB: avb_veritymode=enforcing
+[   8.697724] [I] [DSS] Last AVB: avb_error_parts=dtbo,vendor_boot,vendor_kernel_boot
+RAMDUMP_MSG.txt:
+  reset message: APC Watchdog Early
+  UUID: e75f125e-b4f3-4ee9-825d-2426d8633dad
+  last kernel version: N/A
+  aosp kernel version: N/A
+  build: stallion
+  RST_STAT: 0x80 - SYSTEM_SWRESET_SYSTEM
+  GSA_RESET_STATUS: 0x10 - GSA_INTERMEDIATE_RESET
+  Reboot reason: 0xcbea - APC Watchdog Early
+  Reboot mode: 0xfc - Bootloader
+[   8.701321] [I] [DSS] -------------------- DSS LOGS END --------------------
+
+Reboot Info:
+  RST_STAT: 0x180000 - PIN_RESET | PO_RESET
+  GSA_RESET_STATUS: 0x1 - GSA_PINRESET
+  Reboot reason: 0xcafe - User Reboot(S/W Reboot)
+  Reboot mode: 0x0 - Normal Boot
+[   7.761536] [E] [EUSB] failed to get eUSB revision -62
+[   7.761579] [I] [FB] Set EUSB Ref clock auto
+[   7.761656] [I] [DPP] dpp_probe +
+[   7.761690] [I] [DPP] dpp-0's attr is (0x004d0047)
+[   7.761733] [I] [DPP] dpp(0) init resources.
+[   7.761798] [I] [DPP] dpp_probe -: dpp0 is probed successfully
+[   7.761852] [I] [DECON] decon-int: max win6, command mode, hw trigger
+[   7.761904] [I] [DECON] single dsi mode
+[   7.761946] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
+[   7.762064] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
+[   7.762110] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
+[   7.762365] [I] LK build date: Sep 24 2026, time: 07:33:51
+[   7.762409] [I] BL version: stallion-17.0-16433847
+[   7.762448] [I] BL type: official build
+starting app pixel_loader
+[   7.762888] [I] [PXL] sota: empty signature.
+[   7.762925] [I] [PXL] ABL start time (METRICS_BL3): 7527ms
+[   7.762970] [I] [PXL] AB Decision: decrement active slot boot retry
+[   7.763024] [I] [PXL] AB Decisions: 11111111
+[   7.763267] [I] [MAX77759] TCPC BC1.2, type: 1 val:1
+[   7.763630] [I] [PXL] boot voltage threshold=3500mV, battery voltage=4042mV(ret=0)
+[   7.763693] [I] [PXL] bootloader message:
+[   7.764028] [I] [MAX77759] TCPC BC1.2, type: 1 val:1
+[   7.764290] [I] [PXL] boot voltage threshold=3500mV, battery voltage=4042mV(ret=0)
+[   7.769759] [I] TCPM: port connected
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:443: ERROR: dtbo_b: Hash of data does not match digest in descriptor.
+avb_slot_verify.c:443: ERROR: vendor_boot_b: Hash of data does not match digest in descriptor.
+avb_slot_verify.c:443: ERROR: vendor_kernel_boot_b: Hash of data does not match digest in descriptor.
+[   7.904924] [I] [DECON] decon0 registered successfully
+[   7.905781] [I] [AVB] boot_state: 170000:20261205:20261005
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.907183] [I] [AND] using init_boot ramdisk
+[   7.907221] [I] [AND] using vendor_kernel_boot ramdisk
+[   7.907337] [I] [AND] kernel: addr:0xffff0000a0011000, size:119dac7
+[   7.948561] [I] [AND] kernel: total_time:42
+[   7.948629] [I] [AND] vendor kernel ramdisk copy
+[   7.948668] [I] [AND] ramdisk dst addr: 0xffff0000b0000000 src addr: 0xffff0000a9931000 size: 0x34c3cc(3457996)
+[   7.948744] [I] [AND] padding prepended: 0
+[   7.949445] [I] [AND] vendor ramdisk copy
+[   7.949477] [I] [AND] ramdisk dst addr: 0xffff0000b034c3cc src addr: 0xffff0000a5931000 size: 0x40(64)
+[   7.949549] [I] [AND] padding prepended: 4
+[   7.949582] [I] [AND] ramdisk copy
+[   7.949609] [I] [AND] ramdisk dst addr: 0xffff0000b034c410 src addr: 0xffff0000a4011000 size: 0x40(64)
+[   7.949677] [I] [AND] padding prepended: 0
+[   7.949708] [I] [AND] Ramdisk load size with padding: 3458128
+[   7.949934] [I] [DTBO] rev: 09875.00.00
+[   7.949970] [I] [DTBO] rev: 09875.00.01
+[   7.950001] [I] [DTBO] SOC DTB: index:0
+[   7.950037] [I] [DTBO] DTBO match: id 0x61306, rev 0x10000
+[   7.951909] [I] [AND] Debug Policy not merged
+[   7.952698] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
+[   7.954712] [I] [AND] bootmode:
+[   7.954760] [I] [AND] DDR size: 8GiB
+[   7.954788] [I] [AND] DDR Manufacturer: Hynix
+[   7.958078] [E] [GSA] response error 1
+[   7.958119] [E] [AND] failed to get gsa rom patch ver -7
+[   7.958284] [I] [AND] ro.misctrl.16kb_before=0
+[   7.958343] [I] [AND] console is disabled
+[   7.958541] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
+[   7.958607] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
+[   7.959196] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
+[   7.959654] [I] [BOOT] Connector class: /hsi2c@108D0000/max77759tcpc/connector path not found (-1)
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.972431] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d path not found (-1)
+[   7.972664] [I] [FDT] device: /reserved-memory/debug_snapshot/log_array_reset path not found (-1)
+[   7.972889] [I] [FDT] device: /reserved-memory/debug_snapshot/log_kevents path not found (-1)
+[   7.973112] [I] [FDT] device: /reserved-memory/debug_snapshot/log_itmon path not found (-1)
+[   7.973346] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d_extract path not found (-1)
+[   7.973638] [I] [FDT] device: /google,mitigation path not found (-1)
+[   7.976710] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
+[   7.976776] [I] [DPU] panel settings after overriding: google-staea.3580a040@dsim0 null@dsim1
+[   7.993607] [I] [AND] linux,initrd-start: 0xb0000000, linux,initrd-end: 0xb0354451
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+[   8.019123] [E] [AVB] avb slot data invalid
+[   8.019159] [W] [PKVM_PVMFW] failed to get microdroid vendor hashtree digest from avb property, skip appending value
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   8.020403] [W] [PKVM_PVMFW] no avf debug policy, because dpm is NULL
+[  18.058200] [I] [A/B] slot data a: 0x00001a02
+[  18.058242] [I] [A/B] slot data b: 0x00001402
+[  18.058308] [E] [UFS] Query failure: ocs=0xf query_response=0x0
+[  18.058359] [E] [UFS] query command failed (-1): func=0x1 op=0x3 idn=0x18 index=0x0 sel=0X0
+[  18.058422] [E] [UFS] Failed to read bDeviceCaseRoughTemp attribute ret=-1
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+[  18.087311] [E] [AVB] avb slot data invalid
+[  18.087344] [E] [RIPCURRENTPRO] fingerprint property not found
+[  18.567388] [I] [UFS] shutdown complete
+[  18.567612] [I] [AND] thread stats (cpu 0): total idle time: 10676529, total busy time: 7891083
+Heap dump (using miniheap):
+	base 0xffff0000f8ba5000, len 0x6cc000
+	free list:
+		base 0xffff0000f8bb6460, end 0xffff0000f8bb6480, len 0x20
+		base 0xffff0000f8bddf40, end 0xffff0000f8bddf90, len 0x50
+		base 0xffff0000f8bde690, end 0xffff0000f8bdec00, len 0x570
+		base 0xffff0000f8bdf420, end 0xffff0000f8c254a0, len 0x46080
+		base 0xffff0000f8d2d220, end 0xffff0000f8d4d660, len 0x20440
+		base 0xffff0000f8d4d6f0, end 0xffff0000f8d4d710, len 0x20
+		base 0xffff0000f8d87ab0, end 0xffff0000f8e07cd0, len 0x80220
+		base 0xffff0000f8e07e40, end 0xffff0000f8e07e70, len 0x30
+		base 0xffff0000f8e17fd0, end 0xffff0000f8e18000, len 0x30
+		base 0xffff0000f8e58380, end 0xffff0000f8e685a0, len 0x10220
+		base 0xffff0000f8e68660, end 0xffff0000f8e68690, len 0x30
+		base 0xffff0000f8e6ad10, end 0xffff0000f8e6ad40, len 0x30
+		base 0xffff0000f8eeb590, end 0xffff0000f8eeb640, len 0xb0
+		base 0xffff0000f8eeb6c0, end 0xffff0000f9271000, len 0x385940
+[  18.568305] [I] [AND] Starting Linux kernel ...
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd801]
+[    0.000000] Linux version 7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89 (pocket@linux) (Android (15071444, +pgo, +bolt, +lto, +mlgo, based on r596125) clang version 22.0.2 (https://android.googlesource.com/toolchain/llvm-project de03d430485c884861198b25459851f429cbdbad), LLD 22.0.2 (/mnt/disks/build-disk/src/googleplex-android/llvm-r596125-release/out/llvm-project/llvm de03d430485c884861198b25459851f429cbdbad)) #1 SMP PREEMPT 2026-12-07 00:00:00 +0000
+[    0.000000] KASLR enabled
+[    0.000000] Machine model: Google Pixel 10a
+[    0.000000] efi: UEFI not found.
+[    0.000000] Reserved memory: created CMA memory pool at 0x000000009a000000, size 64 MiB
+[    0.000000] OF: reserved mem: initialized node display-pool, compatible id shared-dma-pool
+[    0.000000] OF: reserved mem: 0x000000009a000000..0x000000009dffffff (65536 KiB) map reusable display-pool
+[    0.000000] Reserved memory: created CMA memory pool at 0x00000000d0000000, size 128 MiB
+[    0.000000] OF: reserved mem: initialized node camera-pool, compatible id shared-dma-pool
+[    0.000000] OF: reserved mem: 0x00000000d0000000..0x00000000d7ffffff (131072 KiB) map reusable camera-pool
+[    0.000000] software IO TLB: Reserved memory: created restricted DMA pool at 0x00000000ff000000, size 16 MiB
+[    0.000000] OF: reserved mem: initialized node wifi-dma-pool, compatible id restricted-dma-pool
+[    0.000000] OF: reserved mem: 0x00000000ff000000..0x00000000ffffffff (16384 KiB) map non-reusable wifi-dma-pool
+[    0.000000] OF: reserved mem: 0x00000000b5000000..0x00000000b50affff (704 KiB) nomap non-reusable pkvm_guest_firmware
+[    0.000000] OF: reserved mem: 0x00000000e0000000..0x00000000e37fffff (57344 KiB) nomap non-reusable sec_pt
+[    0.000000] OF: reserved mem: 0x00000000b6200000..0x00000000bfffffff (161792 KiB) nomap non-reusable sec_dram
+[    0.000000] OF: reserved mem: 0x0000000017bb5000..0x0000000017bbffff (44 KiB) nomap non-reusable xhci-dma-buffer@17bb5000
+[    0.000000] OF: reserved mem: 0x0000000017bc0000..0x0000000017bfffff (256 KiB) nomap non-reusable xhci-dma@17bc0000
+[    0.000000] OF: reserved mem: 0x00000000197fd000..0x00000000197fffff (12 KiB) nomap non-reusable cp-aoc@197fd000
+[    0.000000] OF: reserved mem: 0x0000000090000000..0x000000009005ffff (384 KiB) nomap non-reusable ect@90000000
+[    0.000000] OF: reserved mem: 0x0000000090200000..0x00000000905fefff (4092 KiB) nomap non-reusable gsa@90200000
+[    0.000000] OF: reserved mem: 0x00000000905ff000..0x00000000905fffff (4 KiB) nomap non-reusable gsa-log@905ff000
+[    0.000000] OF: reserved mem: 0x0000000091300000..0x000000009135ffff (384 KiB) nomap non-reusable gxp-scratchpad@91300000
+[    0.000000] OF: reserved mem: 0x0000000091360000..0x000000009137ffff (128 KiB) nomap non-reusable iif-wait-table@91360000
+[    0.000000] OF: reserved mem: 0x0000000091380000..0x000000009139ffff (128 KiB) nomap non-reusable iif-signal-table@91380000
+[    0.000000] OF: reserved mem: 0x00000000913a0000..0x00000000913fffff (384 KiB) nomap non-reusable gxp-gap@913a0000
+[    0.000000] OF: reserved mem: 0x0000000091400000..0x0000000091cfffff (9216 KiB) nomap non-reusable gxp-secure-data@91400000
+[    0.000000] OF: reserved mem: 0x0000000091d00000..0x0000000091ffffff (3072 KiB) nomap non-reusable gxp-fw@91d00000
+[    0.000000] OF: reserved mem: 0x0000000092000000..0x00000000923fffff (4096 KiB) nomap non-reusable gxp-mcu-fw@92000000
+[    0.000000] OF: reserved mem: 0x0000000092e00000..0x0000000093ffffff (18432 KiB) nomap non-reusable tpu-fw@92e00000
+[    0.000000] OF: reserved mem: 0x0000000094000000..0x0000000096ffffff (49152 KiB) nomap non-reusable aoc@94000000
+[    0.000000] OF: reserved mem: 0x0000000097000000..0x00000000973fffff (4096 KiB) nomap non-reusable xhci-dma-dram@97000000
+[    0.000000] OF: reserved mem: 0x00000000c3000000..0x00000000c307ffff (512 KiB) nomap non-reusable seclog@c3000000
+[    0.000000] OF: reserved mem: 0x00000000d8100000..0x00000000d810ffff (64 KiB) nomap non-reusable dss-header@d8100000
+[    0.000000] OF: reserved mem: 0x00000000d8110000..0x00000000d880ffff (7168 KiB) nomap non-reusable dss-kevents@d8110000
+[    0.000000] OF: reserved mem: 0x00000000d8810000..0x00000000da00ffff (24576 KiB) nomap non-reusable dss-s2d@d8810000
+[    0.000000] OF: reserved mem: 0x00000000da010000..0x00000000daa0ffff (10240 KiB) nomap non-reusable dss-array-reset@da010000
+[    0.000000] OF: reserved mem: 0x00000000daa10000..0x00000000db40ffff (10240 KiB) nomap non-reusable dss-array-panic@daa10000
+[    0.000000] OF: reserved mem: 0x00000000db410000..0x00000000dc50ffff (17408 KiB) nomap non-reusable dss-slcdump@db410000
+[    0.000000] OF: reserved mem: 0x00000000dc510000..0x00000000dd60ffff (17408 KiB) nomap non-reusable dss-preslcdump@dc510000
+[    0.000000] OF: reserved mem: 0x00000000dd610000..0x00000000dda0ffff (4096 KiB) nomap non-reusable dss-bcm@dd610000
+[    0.000000] OF: reserved mem: 0x00000000dda10000..0x00000000dda1ffff (64 KiB) nomap non-reusable dss-itmon@dda10000
+[    0.000000] OF: reserved mem: 0x00000000dda20000..0x00000000de01ffff (6144 KiB) nomap non-reusable dss-s2d-extract@dda20000
+[    0.000000] OF: reserved mem: 0x00000000e8000000..0x00000000e9ffffff (32768 KiB) nomap non-reusable cp-extra@e8000000
+[    0.000000] OF: reserved mem: 0x00000000ea400000..0x00000000eaffffff (12288 KiB) nomap non-reusable cp@ea400000
+[    0.000000] OF: reserved mem: 0x00000000f6200000..0x00000000f6200fff (4 KiB) nomap non-reusable cp-msi@f6200000
+[    0.000000] OF: reserved mem: 0x00000000fd3f0000..0x00000000fd3fdfff (56 KiB) nomap non-reusable dss-log@fd3f0000
+[    0.000000] OF: reserved mem: 0x00000000fd3fe000..0x00000000fd3fefff (4 KiB) nomap non-reusable debug_kinfo_reserved@fd3fe000
+[    0.000000] OF: reserved mem: 0x00000000fd3ff000..0x00000000fd7fefff (4096 KiB) nomap non-reusable ramoops@fd3ff000
+[    0.000000] OF: reserved mem: 0x00000000fd7ff000..0x00000000fd7fffff (4 KiB) nomap non-reusable debug-tail@fd7ff000
+[    0.000000] OF: reserved mem: 0x00000000fd800000..0x00000000fd8fffff (1024 KiB) nomap non-reusable bldr-log@fd800000
+[    0.000000] OF: reserved mem: 0x00000000f8800000..0x00000000f97fffff (16384 KiB) nomap non-reusable abl@f8800000
+[    0.000000] OF: reserved mem: 0x00000000fac00000..0x00000000fb5fc8ff (10226 KiB) nomap non-reusable splash@fac00000
+[    0.000000] NUMA: Faking a node at [mem 0x0000000080000000-0x00000009ffffffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0x9ff06a580-0x9ff06cd7f]
+[    0.000000] cma: Failed to reserve 384 MiB
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.2
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000080000000-0x00000000ffffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   [mem 0x0000000100000000-0x00000009ffffffff]
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000080000000-0x000000008fffffff]
+[    0.000000]   node   0: [mem 0x0000000090000000-0x000000009005ffff]
+[    0.000000]   node   0: [mem 0x0000000090060000-0x00000000901fffff]
+[    0.000000]   node   0: [mem 0x0000000090200000-0x00000000905fffff]
+[    0.000000]   node   0: [mem 0x0000000090600000-0x00000000912fffff]
+[    0.000000]   node   0: [mem 0x0000000091300000-0x00000000923fffff]
+[    0.000000]   node   0: [mem 0x0000000092400000-0x0000000092dfffff]
+[    0.000000]   node   0: [mem 0x0000000092e00000-0x00000000973fffff]
+[    0.000000]   node   0: [mem 0x0000000097400000-0x00000000b4ffffff]
+[    0.000000]   node   0: [mem 0x00000000b5000000-0x00000000b50affff]
+[    0.000000]   node   0: [mem 0x00000000b50b0000-0x00000000b61fffff]
+[    0.000000]   node   0: [mem 0x00000000b6200000-0x00000000bfffffff]
+[    0.000000]   node   0: [mem 0x00000000c0000000-0x00000000c2ffffff]
+[    0.000000]   node   0: [mem 0x00000000c3000000-0x00000000c307ffff]
+[    0.000000]   node   0: [mem 0x00000000c3080000-0x00000000d80fffff]
+[    0.000000]   node   0: [mem 0x00000000d8100000-0x00000000de01ffff]
+[    0.000000]   node   0: [mem 0x00000000de020000-0x00000000dfffffff]
+[    0.000000]   node   0: [mem 0x00000000e0000000-0x00000000e37fffff]
+[    0.000000]   node   0: [mem 0x00000000e3800000-0x00000000e7ffffff]
+[    0.000000]   node   0: [mem 0x00000000e8000000-0x00000000e9ffffff]
+[    0.000000]   node   0: [mem 0x00000000ea000000-0x00000000ea3fffff]
+[    0.000000]   node   0: [mem 0x00000000ea400000-0x00000000eaffffff]
+[    0.000000]   node   0: [mem 0x00000000eb000000-0x00000000f61fffff]
+[    0.000000]   node   0: [mem 0x00000000f6200000-0x00000000f6200fff]
+[    0.000000]   node   0: [mem 0x00000000f6201000-0x00000000f87fffff]
+[    0.000000]   node   0: [mem 0x00000000f8800000-0x00000000f97fffff]
+[    0.000000]   node   0: [mem 0x00000000f9800000-0x00000000fabfffff]
+[    0.000000]   node   0: [mem 0x00000000fac00000-0x00000000fb5fbfff]
+[    0.000000]   node   0: [mem 0x00000000fb5fd000-0x00000000fd3effff]
+[    0.000000]   node   0: [mem 0x00000000fd3f0000-0x00000000fd8fffff]
+[    0.000000]   node   0: [mem 0x00000000fd900000-0x00000000ffffffff]
+[    0.000000]   node   0: [mem 0x0000000880000000-0x00000009ffffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x00000009ffffffff]
+[    0.000000] On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.000000] Load bootconfig: 32749 bytes 229 nodes
+[    0.000000] percpu: Embedded 26 pages/cpu s68568 r8192 d29736 u106496
+[    0.000000] Detected PIPT I-cache on CPU0
+[    0.000000] CPU features: SYS_ID_AA64MMFR1_EL1[11:8]: forced to 0
+[    0.000000] CPU features: SYS_ID_AA64PFR1_EL1[11:8]: forced to 0
+[    0.000000] CPU features: detected: Address authentication (architected QARMA3 algorithm)
+[    0.000000] CPU features: detected: GICv3 CPU interface
+[    0.000000] CPU features: detected: HCRX_EL2 register
+[    0.000000] CPU features: detected: Spectre-v4
+[    0.000000] CPU features: detected: ARM errata 2966298, 3117295
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: clk_ignore_unused pd_ignore_unused rdinit=/init panic=10 mem_sleep_default=s2idle clk_ignore_unused pd_ignore_unused printk.devkmsg=on bootconfig console=null exynos_drm.panel_name=google-staea.3580a040 tcpci_max77759.conf_sbu=0 arm64.nomte ufs_pixel_fips140.fips_first_lba=151942 ufs_pixel_fips140.fips_last_lba=152453 ufs_pixel_fips140.fips_lu=0 ufs_pixel_fips140.use_hw_keys=true id_aa64mmfr1.vh=0  bootconfig
+[    0.000000] random: crng init done
+[    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+[    0.000000] Dentry cache hash table entries: 1048576 (order: 11, 8388608 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000] software IO TLB: area num 8.
+[    0.000000] software IO TLB: mapped [mem 0x00000000f2200000-0x00000000f6200000] (64MB)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 2097151
+[    0.000000] Policy zone: Normal
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=8, Nodes=1
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU event tracing is enabled.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=512 to nr_cpu_ids=8.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=8
+[    0.000000] RCU Tasks: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+[    0.000000] GICv3: 960 SPIs implemented
+[    0.000000] GICv3: 0 Extended SPIs implemented
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv3: GICv3 features: 16 PPIs
+[    0.000000] GICv3: GICD_CTLR.DS=0, SCR_EL3.FIQ=1
+[    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x0000000010440000
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.000000] arch_timer: cp15 timer running at 24.57MHz (phys).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x5ab00a189, max_idle_ns: 440795202599 ns
+[    0.000000] sched_clock: 56 bits at 25MHz, resolution 40ns, wraps every 4398046511099ns
+[    0.001326] Console: colour dummy device 80x25
+[    0.001394] Calibrating delay loop (skipped), value calculated using timer frequency.. 49.15 BogoMIPS (lpj=98304)
+[    0.001402] pid_max: default: 32768 minimum: 301
+[    0.001565] landlock: Up and running.
+[    0.001732] Mount-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.001741] Mountpoint-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.001957] VFS: Finished mounting rootfs on nullfs
+[    0.003167] rcu: Hierarchical SRCU implementation.
+[    0.003170] rcu: 	Max phase no-delay instances is 1000.
+[    0.003259] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.005091] EFI services will not be available.
+[    0.005284] smp: Bringing up secondary CPUs ...
+[    0.005854] Detected PIPT I-cache on CPU1
+[    0.005887] GICv3: CPU1: found redistributor 100 region 0:0x0000000010460000
+[    0.005920] CPU1: Booted secondary processor 0x0000000100 [0x410fd801]
+[    0.006504] Detected PIPT I-cache on CPU2
+[    0.006537] GICv3: CPU2: found redistributor 200 region 0:0x0000000010480000
+[    0.006563] CPU2: Booted secondary processor 0x0000000200 [0x410fd801]
+[    0.007058] Detected PIPT I-cache on CPU3
+[    0.007080] GICv3: CPU3: found redistributor 300 region 0:0x00000000104a0000
+[    0.007101] CPU3: Booted secondary processor 0x0000000300 [0x410fd801]
+[    0.007583] CPU features: detected: Spectre-BHB
+[    0.007591] CPU features: detected: SSBS not fully self-synchronizing
+[    0.007593] Detected PIPT I-cache on CPU4
+[    0.007598] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64MMFR1_EL1. Boot CPU: 0x1001111011312122, CPU4: 0x1001111010312122
+[    0.007604] CPU features: Unsupported CPU feature variation detected.
+[    0.007628] GICv3: CPU4: found redistributor 400 region 0:0x00000000104c0000
+[    0.007652] CPU4: Booted secondary processor 0x0000000400 [0x410fd811]
+[    0.008124] Detected PIPT I-cache on CPU5
+[    0.008132] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64MMFR1_EL1. Boot CPU: 0x1001111011312122, CPU5: 0x1001111010312122
+[    0.008164] GICv3: CPU5: found redistributor 500 region 0:0x00000000104e0000
+[    0.008188] CPU5: Booted secondary processor 0x0000000500 [0x410fd811]
+[    0.008703] Detected PIPT I-cache on CPU6
+[    0.008711] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64MMFR1_EL1. Boot CPU: 0x1001111011312122, CPU6: 0x1001111010312122
+[    0.008744] GICv3: CPU6: found redistributor 600 region 0:0x0000000010500000
+[    0.008768] CPU6: Booted secondary processor 0x0000000600 [0x410fd811]
+[    0.009418] CPU features: detected: Broken broadcast TLBI completion
+[    0.009422] Detected PIPT I-cache on CPU7
+[    0.009426] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64MMFR1_EL1. Boot CPU: 0x1001111011312122, CPU7: 0x1001111010312122
+[    0.009459] GICv3: CPU7: found redistributor 700 region 0:0x0000000010520000
+[    0.009480] CPU7: Booted secondary processor 0x0000000700 [0x410fd821]
+[    0.009540] smp: Brought up 1 node, 8 CPUs
+[    0.009545] SMP: Total of 8 processors activated.
+[    0.009547] CPU: All CPU(s) started at EL2
+[    0.009557] CPU features: detected: Branch Target Identification
+[    0.009560] CPU features: detected: ARMv8.4 Translation Table Level
+[    0.009562] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.009565] CPU features: detected: Common not Private translations
+[    0.009567] CPU features: detected: CRC32 instructions
+[    0.009569] CPU features: detected: Data independent timing control (DIT)
+[    0.009571] CPU features: detected: E0PD
+[    0.009573] CPU features: detected: Enhanced Counter Virtualization
+[    0.009575] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    0.009577] CPU features: detected: Enhanced Privileged Access Never
+[    0.009579] CPU features: detected: Enhanced Virtualization Traps
+[    0.009582] CPU features: detected: Fine Grained Traps
+[    0.009585] CPU features: detected: Generic authentication (architected QARMA3 algorithm)
+[    0.009588] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.009590] CPU features: detected: LSE atomic instructions
+[    0.009593] CPU features: detected: Privileged Access Never
+[    0.009595] CPU features: detected: PMUv3
+[    0.009597] CPU features: detected: RAS Extension Support
+[    0.009599] CPU features: detected: RASv1p1 Extension Support
+[    0.009601] CPU features: detected: Speculation barrier (SB)
+[    0.009603] CPU features: detected: Stage-2 Force Write-Back
+[    0.009604] CPU features: detected: TLB range maintenance instructions
+[    0.009606] CPU features: detected: WFx with timeout
+[    0.009608] CPU features: detected: XNX
+[    0.009611] CPU features: detected: Memory Partitioning And Monitoring
+[    0.009613] CPU features: detected: Memory Partitioning And Monitoring Virtualisation
+[    0.009617] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.009618] CPU features: detected: Scalable Vector Extension
+[    0.009667] alternatives: applying system-wide alternatives
+[    0.012817] CPU features: detected: Activity Monitors Unit (AMU) on CPU0-7
+[    0.012828] CPU features: detected: ICV_DIR_EL1 trapping
+[    0.012832] CPU features: detected: Hardware dirty bit management on CPU0-7
+[    0.012838] SVE: maximum available vector length 16 bytes per vector
+[    0.012841] SVE: default vector length 16 bytes per vector
+[    0.013343] Memory: 7409592K/8388604K available (18432K kernel code, 5698K rwdata, 14624K rodata, 3136K init, 728K bss, 777580K reserved, 196608K cma-reserved)
+[    0.014079] devtmpfs: initialized
+[    0.019546] posixtimers hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.019590] futex hash table entries: 2048 (131072 bytes on 1 NUMA nodes, total 128 KiB, linear).
+[    0.020076] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.020079] 0 pages in range for non-PLT usage
+[    0.020081] 513568 pages in range for PLT usage
+[    0.022124] DMI: not present or invalid.
+[    0.023524] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.023897] DMA: preallocated 1024 KiB GFP_KERNEL pool for atomic allocations
+[    0.023946] DMA: preallocated 1024 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.023967] audit: initializing netlink subsys (disabled)
+[    0.024028] audit: type=2000 audit(0.020:1): state=initialized audit_enabled=0 res=1
+[    0.025608] thermal_sys: Registered thermal governor 'step_wise'
+[    0.025610] thermal_sys: Registered thermal governor 'power_allocator'
+[    0.025665] cpuidle: using governor menu
+[    0.025813] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.025934] ASID allocator initialised with 65536 entries
+[    0.027571] Serial: AMBA PL011 UART driver
+[    0.028827] printk: legacy console [ramoops-1] enabled
+[    0.029411] pstore: Registered ramoops as persistent store backend
+[    0.029415] ramoops: using 0x400000@0xfd3ff000, ecc: 0
+[    0.033189] /soc/interrupt-controller@10400000: Fixed dependency cycle(s) with /soc/interrupt-controller@10400000
+[    0.033262] /soc/csis@1c050000: Fixed dependency cycle(s) with /soc/usi@108900c0/i2c@10890000/camera@1a
+[    0.033275] /soc/usi@108900c0/i2c@10890000/camera@1a: Fixed dependency cycle(s) with /soc/csis@1c050000
+[    0.033299] /soc/csis@1c0a0000: Fixed dependency cycle(s) with /soc/usi@108a00c0/i2c@108a0000/camera@1a
+[    0.033310] /soc/usi@108a00c0/i2c@108a0000/camera@1a: Fixed dependency cycle(s) with /soc/csis@1c0a0000
+[    0.033351] /soc/csis@1c040000: Fixed dependency cycle(s) with /soc/usi@108c00c0/i2c@108c0000/camera@56
+[    0.033362] /soc/usi@108c00c0/i2c@108c0000/camera@56: Fixed dependency cycle(s) with /soc/csis@1c040000
+[    0.033598] /soc/display-controller@19470000: Fixed dependency cycle(s) with /soc/dsi@19440000
+[    0.033605] /soc/dsi@19440000: Fixed dependency cycle(s) with /soc/display-controller@19470000
+[    0.035108] samsung-pinctrl 10840000.pinctrl: irq number not available
+[    0.038217] samsung-pinctrl 10c40000.pinctrl: irq number not available
+[    0.041123] samsung-pinctrl 12040000.pinctrl: irq number not available
+[    0.042452] samsung-pinctrl 13040000.pinctrl: irq number not available
+[    0.042853] samsung-pinctrl 13060000.pinctrl: irq number not available
+[    0.043064] /soc/pcie@13120000: Fixed dependency cycle(s) with /soc/pcie@13120000/legacy-interrupt-controller
+[    0.046409] samsung-pinctrl 154d0000.pinctrl: irq number not available
+[    0.047758] /soc/pinctrl@154e0000: Fixed dependency cycle(s) with /soc/pinctrl@154e0000/cp2ap-wakeup-up-pins
+[    0.047769] /soc/pinctrl@154e0000: Fixed dependency cycle(s) with /soc/pinctrl@154e0000/cp2ap-float-pins
+[    0.053201] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.053208] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.053213] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.053218] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.053223] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.053226] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.053230] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.053233] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.054529] ACPI: Interpreter disabled.
+[    0.057466] iommu: Default domain type: Translated
+[    0.057474] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.057906] SCSI subsystem initialized
+[    0.058061] usbcore: registered new interface driver usbfs
+[    0.058083] usbcore: registered new interface driver hub
+[    0.058098] usbcore: registered new device driver usb
+[    0.058807] pps_core: LinuxPPS API ver. 1 registered
+[    0.058812] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.058822] PTP clock support registered
+[    0.058914] EDAC MC: Ver: 3.0.0
+[    0.059143] scmi_core: SCMI protocol bus registered
+[    0.059857] FPGA manager framework
+[    0.060423] vgaarb: loaded
+[    0.060630] clocksource: Switched to clocksource arch_sys_counter
+[    0.060784] VFS: Disk quotas dquot_6.6.0
+[    0.060797] VFS: Dquot-cache hash table entries: 512 (4096 bytes)
+[    0.061120] pnp: PnP ACPI: disabled
+[    0.064005] NET: Registered PF_INET protocol family
+[    0.064097] IP idents hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.067010] tcp_listen_portaddr_hash hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.067030] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.067039] TCP established hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.067136] TCP bind hash table entries: 65536 (order: 9, 2097152 bytes, linear)
+[    0.067427] TCP: Hash tables configured (established 65536 bind 65536)
+[    0.067477] UDP hash table entries: 4096 (order: 6, 262144 bytes, linear)
+[    0.067590] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.067784] RPC: Registered named UNIX socket transport module.
+[    0.067790] RPC: Registered udp transport module.
+[    0.067794] RPC: Registered tcp transport module.
+[    0.067797] RPC: Registered tcp-with-tls transport module.
+[    0.067801] RPC: Registered tcp NFSv4.1 backchannel transport module.
+[    0.067809] PCI: CLS 0 bytes, default 64
+[    0.067957] Unpacking initramfs...
+[    0.068980] kvm [1]: nv: 571 coarse grained trap handlers
+[    0.069215] kvm [1]: nv: 710 fine grained trap handlers
+[    0.069362] kvm [1]: IPA Size Limit: 40 bits
+[    0.070393] kvm [1]: GICv3: no GICV resource entry
+[    0.070400] kvm [1]: disabling GICv2 emulation
+[    0.070434] kvm [1]: GIC system register CPU interface enabled
+[    0.070454] kvm [1]: vgic interrupt IRQ9
+[    0.070487] kvm [1]: Hyp nVHE mode initialized successfully
+[    0.071442] Initialise system trusted keyrings
+[    0.071527] workingset: timestamp_bits=42 (anon: 37) max_order=21 bucket_order=0 (anon: 0)
+[    0.071708] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.071843] NFS: Registering the id_resolver key type
+[    0.071855] Key type id_resolver registered
+[    0.071859] Key type id_legacy registered
+[    0.071871] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+[    0.071875] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+[    0.072068] Key type asymmetric registered
+[    0.072074] Asymmetric key parser 'x509' registered
+[    0.072096] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 242)
+[    0.072101] io scheduler mq-deadline registered
+[    0.072105] io scheduler kyber registered
+[    0.072128] io scheduler bfq registered
+[    0.081622] Freeing initrd memory: 3376K
+[    0.083269] ledtrig-cpu: registered to indicate activity on CPUs
+[    0.115158] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.117267] msm_serial: driver initialized
+[    0.117762] 155d0000.serial: ttySAC0 MMIO32:0x00000000155d0000 (irq = 42, base_baud = 0) is a S3C6400/10
+[    0.117867] serial serial0: tty port ttySAC0 registered
+[    0.117957] SuperH (H)SCI(F) driver initialized
+[    0.118133] STM32 USART driver initialized
+[    0.122655] loop: module loaded
+[    0.123488] megasas: 07.734.00.00-rc1
+[    0.126406] spi spi0.0: feedback delay set to default (0)
+[    0.127916] tun: Universal TUN/TAP device driver, 1.6
+[    0.128177] VFIO - User Level meta-driver version: 0.3
+[    0.130860] usbcore: registered new interface driver uas
+[    0.130892] usbcore: registered new interface driver usb-storage
+[    0.133304] i2c_dev: i2c /dev entries driver
+[    0.140057] s3c2410-wdt 10060000.watchdog: watchdog inactive, reset disabled, irq disabled
+[    0.140161] s3c2410-wdt 10070000.watchdog: watchdog inactive, reset disabled, irq disabled
+[    0.145981] exynos-ufshc 13200000.ufs: ufshcd_populate_vreg: Unable to find vdd-hba-supply regulator, assuming enabled
+[    0.145989] exynos-ufshc 13200000.ufs: ufshcd_populate_vreg: unable to find vcc-max-microamp
+[    0.145993] exynos-ufshc 13200000.ufs: ufshcd_populate_vreg: Unable to find vccq-supply regulator, assuming enabled
+[    0.145997] exynos-ufshc 13200000.ufs: ufshcd_populate_vreg: Unable to find vccq2-supply regulator, assuming enabled
+[    0.148013] scsi host0: ufshcd
+[    0.189340] exynos-ufshc 13200000.ufs: Power mode changed to : FAST series_B G_4 L_2
+[    0.190218] scsi 0:0:0:49488: Well-known LUN    SKhynix  HN8T05DEHKX073   G002 PQ: 0 ANSI: 6
+[    0.191168] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
+[    0.191745] hid: raw HID events driver (C) Jiri Kosina
+[    0.191812] usbcore: registered new interface driver usbhid
+[    0.191815] usbhid: USB HID core driver
+[    0.193903] scsi 0:0:0:49476: Well-known LUN    SKhynix  HN8T05DEHKX073   G002 PQ: 0 ANSI: 6
+[    0.197345] scsi 0:0:0:49456: Well-known LUN    SKhynix  HN8T05DEHKX073   G002 PQ: 0 ANSI: 6
+[    0.197664] NET: Registered PF_INET6 protocol family
+[    0.198406] Segment Routing with IPv6
+[    0.198415] In-situ OAM (IOAM) with IPv6
+[    0.198439] NET: Registered PF_PACKET protocol family
+[    0.198474] Key type dns_resolver registered
+[    0.198835] scsi 0:0:0:0: Direct-Access     SKhynix  HN8T05DEHKX073   G002 PQ: 0 ANSI: 6
+[    0.199861] sd 0:0:0:0: [sda] 31147008 4096-byte logical blocks: (128 GB/119 GiB)
+[    0.199902] sd 0:0:0:0: [sda] Write Protect is off
+[    0.199972] scsi 0:0:0:1: Direct-Access     SKhynix  HN8T05DEHKX073   G002 PQ: 0 ANSI: 6
+[    0.199990] sd 0:0:0:0: [sda] Write cache: enabled, read cache: enabled, supports DPO and FUA
+[    0.200050] sd 0:0:0:0: [sda] Preferred minimum I/O size 4096 bytes
+[    0.200058] sd 0:0:0:0: [sda] Optimal transfer size 524288 bytes
+[    0.201179] scsi 0:0:0:2: Direct-Access     SKhynix  HN8T05DEHKX073   G002 PQ: 0 ANSI: 6
+[    0.201381] sd 0:0:0:1: [sdb] 16384 4096-byte logical blocks: (67.1 MB/64.0 MiB)
+[    0.201542] sd 0:0:0:1: [sdb] Write Protect is off
+[    0.201875] sd 0:0:0:1: [sdb] Write cache: disabled, read cache: enabled, supports DPO and FUA
+[    0.202031] sd 0:0:0:1: [sdb] Preferred minimum I/O size 4096 bytes
+[    0.202040] sd 0:0:0:1: [sdb] Optimal transfer size 524288 bytes
+[    0.202261] scsi 0:0:0:3: Direct-Access     SKhynix  HN8T05DEHKX073   G002 PQ: 0 ANSI: 6
+[    0.202499] sd 0:0:0:2: [sdc] 16384 4096-byte logical blocks: (67.1 MB/64.0 MiB)
+[    0.202558] sd 0:0:0:2: [sdc] Write Protect is off
+[    0.202634] sd 0:0:0:2: [sdc] Write cache: disabled, read cache: enabled, supports DPO and FUA
+[    0.202673] sd 0:0:0:2: [sdc] Preferred minimum I/O size 4096 bytes
+[    0.202680] sd 0:0:0:2: [sdc] Optimal transfer size 524288 bytes
+[    0.203725] sd 0:0:0:3: [sdd] 1024 4096-byte logical blocks: (4.19 MB/4.00 MiB)
+[    0.203798] sd 0:0:0:3: [sdd] Write Protect is off
+[    0.204045] sd 0:0:0:3: [sdd] Write cache: enabled, read cache: enabled, supports DPO and FUA
+[    0.204230] sd 0:0:0:3: [sdd] Preferred minimum I/O size 4096 bytes
+[    0.204241] sd 0:0:0:3: [sdd] Optimal transfer size 524288 bytes
+[    0.209765] registered taskstats version 1
+[    0.209908] Loading compiled-in X.509 certificates
+[    0.212812] Demotion targets for Node 0: null
+[    0.217487]  sdb: sdb1 sdb2 sdb3 sdb4 sdb5 sdb6 sdb7 sdb8 sdb9 sdb10 sdb11 sdb12
+[    0.218195]  sdd: sdd1 sdd2 sdd3 sdd4
+[    0.218703] sd 0:0:0:3: [sdd] Attached SCSI disk
+[    0.219701] sd 0:0:0:1: [sdb] Attached SCSI disk
+[    0.225453] exynos-acpm-protocol firmware:power-management: 16 channels, 16 usable
+[    0.225773]  sda: sda1 sda2 sda3 sda4 sda5 sda6 sda7 sda8 sda9 sda10 sda11 sda12 sda13 sda14 sda15 sda16 sda17 sda18 sda19 sda20 sda21 sda22 sda23 sda24 sda25 sda26 sda27 sda28 sda29 sda30 sda31 sda32 sda33 sda34
+[    0.226051]  sdc: sdc1 sdc2 sdc3 sdc4 sdc5 sdc6 sdc7 sdc8 sdc9 sdc10 sdc11 sdc12
+[    0.226992] sd 0:0:0:2: [sdc] Attached SCSI disk
+[    0.228124] sd 0:0:0:0: [sda] Attached SCSI disk
+[    0.235980] s5m-rtc s2mpg14-rtc: registered as rtc0
+[    0.237520] s5m-rtc s2mpg14-rtc: setting system clock to 2026-12-21T18:14:44 UTC (1797876884)
+[    0.274534] input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    0.275420] clk: Not disabling unused clocks
+[    0.275432] PM: genpd: Not disabling unused power domains
+[    0.275472] Warning: unable to open an initial console.
+[    0.275901] Freeing unused kernel memory: 3136K
+[    0.275963] Run /init as init process
+[    0.487725] configfs-gadget.pocket gadget.0: HOST MAC 02:70:6f:63:6b:02
+[    0.487758] configfs-gadget.pocket gadget.0: MAC 02:70:6f:63:6b:01
+[    0.515939] usbroot: gadget bound, model Google Pixel 10a, release 7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89
+[    0.533513] usbroot: initramfs ready: telnet 10.72.10.2
+[    0.564375] device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+[    0.575211] F2FS-fs (sda10): f2fs_recover_fsync_data: recovery fsync data, check_only: 1
+[    0.575322] F2FS-fs (sda10): Mounted with checkpoint version = 3f3e5ddd
+[    0.596098] EXT4-fs (dm-0): mounted filesystem 8a586cb1-a1d6-446a-9770-88831e659b66 r/w with ordered data mode. Quota mode: none.
+[    0.600348] usbroot: root: DSU area on the phone (no cable needed)
+[    0.670473] usbroot: storage guard: read-only except: sda sda34
+[    0.670547] usbroot: switching to the root disk
+[    0.772329] systemd[1]: systemd 262.3-1-arch running in system mode (+PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK -BTF +XKBCOMMON +UTMP +LIBARCHIVE)
+[    0.772385] systemd[1]: Detected architecture arm64.
+[    0.773554] systemd[1]: Hostname set to <pixel>.
+[    0.863979] systemd[1]: bpf-restrict-fs: BPF LSM hook not enabled in the kernel, BPF LSM not supported.
+[    0.889177] (generato[656]: '/usr/lib/systemd/system-generators/systemd-gpt-auto-generator' failed with exit status 1.
+[    0.893218] zram_generator::config[676]: No configuration found.
+[    1.035929] systemd[1]: Queued start job for default target Graphical Interface.
+[    1.054220] systemd[1]: Created slice Slice /system/dirmngr.
+[    1.054635] systemd[1]: Created slice Slice /system/getty.
+[    1.054981] systemd[1]: Created slice Slice /system/gpg-agent.
+[    1.055349] systemd[1]: Created slice Slice /system/gpg-agent-browser.
+[    1.055694] systemd[1]: Created slice Slice /system/gpg-agent-extra.
+[    1.056025] systemd[1]: Created slice Slice /system/gpg-agent-ssh.
+[    1.056369] systemd[1]: Created slice Slice /system/keyboxd.
+[    1.056708] systemd[1]: Created slice Slice /system/modprobe.
+[    1.057052] systemd[1]: Created slice Slice /system/serial-getty.
+[    1.057292] systemd[1]: Created slice User and Session Slice.
+[    1.057379] systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
+[    1.057429] systemd[1]: Started Forward Password Requests to Wall Directory Watch.
+[    1.057470] systemd[1]: Arbitrary Executable File Formats File System Automount Point skipped, unmet condition check ConditionPathExists=/proc/sys/fs/binfmt_misc
+[    1.057493] systemd[1]: Expecting device /dev/ttyGS0...
+[    1.057514] systemd[1]: Reached target Local dm-clone Devices.
+[    1.057542] systemd[1]: Reached target Image Downloads.
+[    1.057560] systemd[1]: Reached target Local Integrity Protected Volumes.
+[    1.057589] systemd[1]: Reached target Path Units.
+[    1.057608] systemd[1]: Reached target Remote File Systems.
+[    1.057626] systemd[1]: Reached target Slice Units.
+[    1.057651] systemd[1]: Reached target Swaps.
+[    1.057678] systemd[1]: Reached target Local Verity Protected Volumes.
+[    1.057778] systemd[1]: Listening on Device-mapper event daemon FIFOs.
+[    1.058757] systemd[1]: Listening on Query the User Interactively for a Password.
+[    1.059978] systemd[1]: Listening on Process Core Dump Socket.
+[    1.060755] systemd[1]: Listening on Credential Encryption/Decryption.
+[    1.061504] systemd[1]: Listening on Disk Encryption Enrollment Service Socket.
+[    1.062391] systemd[1]: Listening on Factory Reset Management.
+[    1.062461] systemd[1]: Listening on Hostname Service Socket.
+[    1.062570] systemd[1]: Listening on Journal Socket (/dev/log).
+[    1.062659] systemd[1]: Listening on Journal Sockets.
+[    1.063671] systemd[1]: Listening on Console Output Muting Service Socket.
+[    1.063727] systemd[1]: TPM PCR Measurements skipped, unmet condition check ConditionSecurity=measured-os
+[    1.063746] systemd[1]: Make TPM PCR Policy skipped, unmet condition check ConditionSecurity=measured-uki
+[    1.064502] systemd[1]: Listening on Disk Repartitioning Service Socket.
+[    1.064587] systemd[1]: Listening on Resolve Monitor Varlink Socket.
+[    1.064684] systemd[1]: Listening on Resolve Service Varlink Socket.
+[    1.065543] systemd[1]: Listening on Simple Block Device Backed Storage Provider.
+[    1.066438] systemd[1]: Listening on Simple File System Backed Storage Provider.
+[    1.067227] systemd[1]: Listening on System Install Tool.
+[    1.068435] systemd[1]: Listening on System Updates.
+[    1.068503] systemd[1]: Listening on udev Kernel Socket.
+[    1.068602] systemd[1]: Listening on udev Varlink Socket.
+[    1.068693] systemd[1]: Listening on User Database Manager Socket.
+[    1.069894] systemd[1]: Mounting Huge Pages File System...
+[    1.070630] systemd[1]: Mounting POSIX Message Queue File System...
+[    1.070660] systemd[1]: Arbitrary Executable File Formats File System skipped, unmet condition check ConditionPathExists=/proc/sys/fs/binfmt_misc
+[    1.071350] systemd[1]: Mounting Kernel Debug File System...
+[    1.071433] systemd[1]: Kernel Trace File System skipped, unmet condition check ConditionPathExists=/sys/kernel/tracing
+[    1.071704] systemd[1]: tmp.mount: x-systemd.graceful-option=usrquota specified, but option is not available, suppressing.
+[    1.072483] systemd[1]: Mounting Temporary Directory /tmp...
+[    1.073312] systemd[1]: Starting Create List of Static Device Nodes...
+[    1.073373] systemd[1]: Load Kernel Module configfs skipped, unmet condition check ConditionKernelModuleLoaded=!configfs
+[    1.073411] systemd[1]: Load Kernel Module drm skipped, unmet condition check ConditionKernelModuleLoaded=!drm
+[    1.074189] systemd[1]: Starting Load Kernel Module fuse...
+[    1.074279] systemd[1]: Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
+[    1.076370] systemd[1]: Starting Journal Service...
+[    1.080722] systemd[1]: Starting Load Kernel Modules...
+[    1.080756] systemd[1]: TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-os
+[    1.080798] systemd[1]: TPM PCR OS Separator skipped, unmet condition check ConditionSecurity=measured-os
+[    1.084928] systemd[1]: Starting Remount Root and Kernel File Systems...
+[    1.085032] systemd[1]: Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-os
+[    1.085071] systemd[1]: TPM PCR NvPCR Initialization Separator skipped, unmet condition check ConditionPathExists=/etc/initrd-release
+[    1.085101] systemd[1]: Reached target Local Encrypted Volumes.
+[    1.085131] systemd[1]: TPM NvPCR Product ID Measurement skipped, unmet condition check ConditionSecurity=measured-os
+[    1.086372] systemd[1]: Starting Load udev Rules from Credentials...
+[    1.092211] fuse: init (API version 7.46)
+[    1.093118] systemd[1]: Starting Coldplug All udev Devices...
+[    1.096687] systemd[1]: Mounted Huge Pages File System.
+[    1.096980] systemd[1]: Mounted POSIX Message Queue File System.
+[    1.097169] systemd[1]: Mounted Kernel Debug File System.
+[    1.097361] systemd[1]: Mounted Temporary Directory /tmp.
+[    1.097843] systemd[1]: Finished Create List of Static Device Nodes.
+[    1.099794] systemd[1]: modprobe@fuse.service: Deactivated successfully.
+[    1.100111] systemd[1]: Finished Load Kernel Module fuse.
+[    1.100651] systemd[1]: Finished Load Kernel Modules.
+[    1.101145] systemd[1]: Finished Remount Root and Kernel File Systems.
+[    1.102939] systemd[1]: Mounting FUSE Control File System...
+[    1.103797] systemd[1]: Rebuild Hardware Database skipped, no trigger condition checks were met.
+[    1.105267] systemd[1]: Starting Load/Save OS Random Seed...
+[    1.106509] systemd[1]: Starting Apply Kernel Variables...
+[    1.107635] systemd[1]: Starting Create Static Device Nodes in /dev gracefully...
+[    1.107679] systemd[1]: TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-os
+[    1.109144] systemd[1]: Finished Load udev Rules from Credentials.
+[    1.113695] systemd-journald[686]: Collecting audit messages is disabled.
+[    1.119473] systemd[1]: Mounted FUSE Control File System.
+[    1.124647] systemd[1]: Finished Load/Save OS Random Seed.
+[    1.126517] systemd[1]: Finished Apply Kernel Variables.
+[    1.130362] systemd[1]: Starting User Database Manager...
+[    1.139877] systemd[1]: Started Journal Service.
+[    1.189465] systemd-journald[686]: Received client request to flush runtime journal.
+[    2.216499] goodix-fp fingerprint: no vdd supply: the sensor rail must be switched on elsewhere
+[    2.216987] input: goodix_fingerprint as /devices/platform/fingerprint/input/input1
+[    2.217467] goodix-fp fingerprint: irq 62, supply none, netlink 25
+[    2.224731] cpu cpu0: EM: invalid perf. state: -22
+[    2.230105] cpu cpu4: EM: invalid perf. state: -22
+[    2.233787] cpu cpu7: EM: invalid perf. state: -22
+[    2.249219] gs101-acpm-tmu firmware:power-management:thermal-sensor: 4 thermal zones
+[    2.265292] mc: Linux media interface: v0.10
+[    2.272126] gs201-pcie 13120000.pcie: stage 0/5: resources (stop_after=5, trace=0, use_ia=1, cmu_acg_off=0)
+[    2.274793] videodev: Linux video capture interface: v2.00
+[    2.275150] gs201-pcie 13120000.pcie: host bridge /soc/pcie@13120000 ranges:
+[    2.275168] gs201-pcie 13120000.pcie:      MEM 0x0060000000..0x0060feffff -> 0x0060000000
+[    2.275215] gs201-pcie 13120000.pcie: stage 1/5: clocks
+[    2.275240] gs201-pcie 13120000.pcie: stage 1 done
+[    2.275244] gs201-pcie 13120000.pcie: stage 2/5: PHY isolation off, first PHY/ELBI access
+[    2.275254] zuma-pcie-phy 13160000.phy: PMU PHY control 0xc0
+[    2.275389] gs201-pcie 13120000.pcie: ELBI QCH_SEL 0x577 SOFT_RESET 0xf DEVICE_TYPE 0x4
+[    2.275395] gs201-pcie 13120000.pcie: stage 2 done
+[    2.275416] gs201-pcie 13120000.pcie: stage 5/5: link
+[    2.297567] max77779-battery 4-0036: Fuel gauge; firmware 3.26; device tree battery model absent; temperature reported
+[    2.299109] maxtcpc 4-0025: dummy supplies not allowed for exclusive requests (id=vbus)
+[    2.299127] maxtcpc 4-0025: Failed to get vbus regulator handle
+[    2.300826] maxtcpc 4-0025: dummy supplies not allowed for exclusive requests (id=vbus)
+[    2.300848] maxtcpc 4-0025: Failed to get vbus regulator handle
+[    2.303830] wc-mbox 15200000.mailbox: probe completed successfully
+[    2.303897] wc-mbox 15220000.mailbox: probe completed successfully
+[    2.303999] wc-mbox 15240000.mailbox: probe completed successfully
+[    2.305480] pp3200-cam-bb: Bringing 3450000uV into 3200000-3200000uV
+[    2.322334] lm3644 2-0063: LM3644TT (ID 0x04)
+[    2.329399] slg51002-regulator 2-0075: pattern ID 0xb13103 (revision AB)
+[    2.331159] cam-ldo1: Bringing 2850000uV into 2250000-2250000uV
+[    2.335031] lm3644 2-0063: torch: 25 steps, 2550-72390 uA per channel
+[    2.343893] gs-dsim-cmd 19440000.dsi: VERSION      (0x000) = 0x02090100
+[    2.343905] gs-dsim-cmd 19440000.dsi: LINK_STATUS1 (0x00c) = 0x00000000
+[    2.343911] gs-dsim-cmd 19440000.dsi: DPHY_STATUS  (0x01c) = 0x0000010f
+[    2.343916] gs-dsim-cmd 19440000.dsi: CLK_CTRL     (0x020) = 0x06131f04
+[    2.343921] gs-dsim-cmd 19440000.dsi: ESCMODE      (0x02c) = 0x01400000
+[    2.343926] gs-dsim-cmd 19440000.dsi: CONFIG       (0x04c) = 0x04887cff
+[    2.343930] gs-dsim-cmd 19440000.dsi: INTSRC       (0x050) = 0x61400000
+[    2.343931] cam-ldo2: Bringing 2850000uV into 2800000-2800000uV
+[    2.343935] gs-dsim-cmd 19440000.dsi: INTMSK       (0x054) = 0xffffe447
+[    2.343942] gs-dsim-cmd 19440000.dsi: FIFOCTRL     (0x068) = 0x00005507
+[    2.343947] gs-dsim-cmd 19440000.dsi: CMD_CONFIG   (0x080) = 0x00000000
+[    2.343951] gs-dsim-cmd 19440000.dsi: CMD_TE_CTRL0 (0x084) = 0x00000040
+[    2.343956] gs-dsim-cmd 19440000.dsi: CMD_TE_CTRL1 (0x088) = 0x2a82306d
+[    2.343960] gs-dsim-cmd 19440000.dsi: CMD_STATUS   (0x08c) = 0x00000020
+[    2.343966] gs-dsim-cmd 19440000.dsi: link timers for 60 Hz
+[    2.344330] trusty trusty: trusty version: Project: ripcurrentpro, Build: 16325047, Built: 23:20:55 Sep 11 2026
+[    2.344341] trusty trusty: selected api version: 5 (requested 5)
+[    2.352279] cam-ldo3: Bringing 1800000uV into 2800000-2800000uV
+[    2.358623] cam-ldo5: Bringing 2850000uV into 2900000-2900000uV
+[    2.363099] cam-ldo6: Bringing 1150000uV into 1200000-1200000uV
+[    2.368329] cam-ldo7: Bringing 1150000uV into 1200000-1200000uV
+[    2.376672] nfc: nfc_init: NFC Core ver 0.1
+[    2.376727] NET: Registered PF_NFC protocol family
+[    2.377110] ft3658 spi0.0: feedback delay set to default (0)
+[    2.377135] gs_decon: loading out-of-tree module taints kernel.
+[    2.379878] cs40l26-vibra 5-0043: supply vdd-a not found, using dummy regulator
+[    2.379937] cs40l26-vibra 5-0043: supply vdd-p not found, using dummy regulator
+[    2.382390] imx386 0-001a: Direct firmware load for omamobile/camera/imx712-uw.bin failed with error -2
+[    2.382400] imx386 0-001a: error -ENOENT: omamobile/camera/imx712-uw.bin missing: generate it with tools/extract-camera-data
+[    2.382398] s5kgn1 3-0056: Direct firmware load for omamobile/camera/s5kgn8-main.bin failed with error -2
+[    2.382414] s5kgn1 3-0056: error -ENOENT: omamobile/camera/s5kgn8-main.bin missing: generate it with tools/extract-camera-data
+[    2.383179] imx386 0-001a: probe with driver imx386 failed with error -2
+[    2.383281] Bluetooth: Core ver 2.22
+[    2.383310] NET: Registered PF_BLUETOOTH protocol family
+[    2.383313] Bluetooth: HCI device and connection manager initialized
+[    2.383320] Bluetooth: HCI socket layer initialized
+[    2.383325] Bluetooth: L2CAP socket layer initialized
+[    2.383330] Bluetooth: SCO socket layer initialized
+[    2.383335] s5kgn1 3-0056: probe with driver s5kgn1 failed with error -2
+[    2.385372] imx386 1-001a: Direct firmware load for omamobile/camera/imx712-uw.bin failed with error -2
+[    2.385377] imx386 1-001a: error -ENOENT: omamobile/camera/imx712-uw.bin missing: generate it with tools/extract-camera-data
+[    2.385405] google-gsa 16490000.gsa: mailbox ready, irq 71, Trusty
+[    2.389769] cs40l26-vibra 5-0043: Cirrus Logic CS40L26 ID 0x40a260, revision 0xa1
+[    2.390945] imx386 1-001a: probe with driver imx386 failed with error -2
+[    2.394009] panthor 1f000000.gpu: [drm] clock rate = 150000000
+[    2.394100] panthor 1f000000.gpu: error -ENODEV: _opp_set_regulators: no regulator (mali) found
+[    2.396207] Bluetooth: HCI UART driver ver 2.3
+[    2.396224] Bluetooth: HCI UART protocol H4 registered
+[    2.396587] Bluetooth: HCI UART protocol LL registered
+[    2.397706] Bluetooth: HCI UART protocol Broadcom registered
+[    2.397757] Bluetooth: HCI UART protocol QCA registered
+[    2.397782] Bluetooth: HCI UART protocol Marvell registered
+[    2.398555] panthor 1f000000.gpu: [drm] Mali-G715 id 0xb8a2 major 0x1 minor 0x3 status 0x0
+[    2.398561] panthor 1f000000.gpu: [drm] Features: L2:0x8140306 Tiler:0x809 Mem:0x301 MMU:0x2830 AS:0xff
+[    2.398564] panthor 1f000000.gpu: [drm] shader_present=0x1110055 l2_present=0x1 tiler_present=0x1
+[    2.400138] hci_uart_bcm serial0-0: supply vbat not found, using dummy regulator
+[    2.400196] cs40l26-vibra 5-0043: DSP1: cs40l26.wmfw: format 3 timestamp 0x67dace6d
+[    2.400205] cs40l26-vibra 5-0043: DSP1: cs40l26.wmfw: Wed 19 Mar 2025 14:02:21 GMT Standard Time
+[    2.402512] hci_uart_bcm serial0-0: supply vddio not found, using dummy regulator
+[    2.407375] panthor 1f000000.gpu: [drm] Firmware protected mode entry is not supported, ignoring
+[    2.407417] panthor 1f000000.gpu: [drm] Firmware git sha: 95a25d71030715381f33105394285e1dcc860a65 
+[    2.407622] panthor 1f000000.gpu: [drm] CSF FW using interface v2.8.0, Features 0x0 Instrumentation features 0x71
+[    2.407822] panthor 1f000000.gpu: [drm] Using Transparent Hugepage
+[    2.410717] gs201-csis 1c040000.csis: assigned reserved memory node camera-pool
+[    2.417613] aoc: found aoc with interrupt:0 dram:[mem 0x94000000-0x96ffffff]
+[    2.418936] aoc: unsupported dmic power list, err = -22.
+[    2.418939] aoc 154b0000.aoc: failed to register acpm aoc reset callback
+[    2.437382] gs201-csis 1c040000.csis: link 0 -> WDMA context 0, 3 C-PHY trios, LRTE packet delimiters
+[    2.447980] zuma-pcie-phy 13160000.phy: external PLL lock 1, PLL lock 1, CDR lock 1, OC done 1
+[    2.451389] gs201-csis 1c050000.csis: assigned reserved memory node camera-pool
+[    2.451593] trusty-log trusty:log: /dev/trusty-log0 registered
+[    2.452700] [drm] Initialized panthor 1.9.0 for 1f000000.gpu on minor 0
+[    2.453367] trusty_ipc virtio0: vring0: va(id)  000000000bcac5b7(ffffffc3) qsz 32 notifyid 1
+[    2.453378] trusty_ipc virtio0: vring1: va(id)  0000000097a187bd(ffffffc4) qsz 32 notifyid 2
+[    2.453522] trusty-virtio trusty:virtio: initializing done
+[    2.454172] gs201-csis 1c050000.csis: link 1 -> WDMA context 0, 4 D-PHY data lanes
+[    2.457616] trusty_ipc virtio0: is online
+[    2.461827] gs201-csis 1c0a0000.csis: assigned reserved memory node camera-pool
+[    2.463451] gs201-csis 1c0a0000.csis: link 6 -> WDMA context 0, 4 D-PHY data lanes
+[    2.468731] gs201-pcie 13120000.pcie: DBI ID 0xa5a5144d, DWC version 0x3531302a
+[    2.468757] gs201-pcie 13120000.pcie: D-state 0, LTSSM 0x0
+[    2.468787] gs201-pcie 13120000.pcie: iATU: unroll T, 3 ob, 5 ib, align 4K, limit 4G
+[    2.469030] gs201-pcie 13120000.pcie: link up on try 1
+[    2.469047] gs201-pcie 13120000.pcie: PCIe Gen.2 x1 link up
+[    2.469233] gs201-pcie 13120000.pcie: PCI host bridge to bus 0000:00
+[    2.469241] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    2.469247] pci_bus 0000:00: root bus resource [mem 0x60000000-0x60feffff]
+[    2.469311] pci 0000:00:00.0: [144d:eced] type 01 class 0x060400 PCIe Root Port
+[    2.469335] pci 0000:00:00.0: BAR 0 [mem 0x00000000-0x000fffff]
+[    2.469342] pci 0000:00:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.469348] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    2.469356] pci 0000:00:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.469363] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.469374] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.469444] pci 0000:00:00.0: PME# supported from D0 D3hot D3cold
+[    2.470613] pci 0000:01:00.0: [14e4:4449] type 00 class 0x028000 PCIe Endpoint
+[    2.470995] pci 0000:01:00.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+[    2.471020] pci 0000:01:00.0: BAR 2 [mem 0x00000000-0x003fffff 64bit]
+[    2.471045] pci 0000:01:00.0: BAR 4 [mem 0x00000000-0x000fffff 64bit pref]
+[    2.471959] pci 0000:01:00.0: supports D1 D2
+[    2.471962] pci 0000:01:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    2.473656] pci 0000:01:00.0: assigned reserved memory node wifi-dma-pool
+[    2.480732] pci 0000:00:00.0: bridge window [mem 0x60000000-0x604fffff]: assigned
+[    2.480738] pci 0000:00:00.0: BAR 0 [mem 0x60500000-0x605fffff]: assigned
+[    2.480745] pci 0000:00:00.0: bridge window [mem 0x60600000-0x606fffff 64bit pref]: assigned
+[    2.480748] pci 0000:00:00.0: ROM [mem 0x60700000-0x6070ffff pref]: assigned
+[    2.480752] pci 0000:01:00.0: BAR 2 [mem 0x60000000-0x603fffff 64bit]: assigned
+[    2.480827] pci 0000:01:00.0: BAR 4 [mem 0x60600000-0x606fffff 64bit pref]: assigned
+[    2.480900] pci 0000:01:00.0: BAR 0 [mem 0x60400000-0x6040ffff 64bit]: assigned
+[    2.480973] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    2.480981] pci 0000:00:00.0:   bridge window [mem 0x60000000-0x604fffff]
+[    2.480986] pci 0000:00:00.0:   bridge window [mem 0x60600000-0x606fffff 64bit pref]
+[    2.480994] pci_bus 0000:00: resource 4 [mem 0x60000000-0x60feffff]
+[    2.480997] pci_bus 0000:01: resource 1 [mem 0x60000000-0x604fffff]
+[    2.481000] pci_bus 0000:01: resource 2 [mem 0x60600000-0x606fffff 64bit pref]
+[    2.481211] pcieport 0000:00:00.0: PME: Signaling with IRQ 82
+[    2.481427] pcieport 0000:00:00.0: AER: enabled with IRQ 82
+[    2.582190] ft3658 spi0.0: FT3683U, chip id 0x56, firmware 0x16
+[    2.582440] input: FocalTech FT3683U as /devices/platform/soc/111d00c0.usi/111d0000.spi/spi_master/spi0/spi0.0/input/input2
+[    2.690811] alsa: aoc_path_init
+[    2.696266] panel-google-tg4c 19440000.dsi.0: panel ID 40 a0 80 35
+[    2.723194] gs-dsim-cmd 19440000.dsi: 19440000.dsi.0 attached: 4 lanes, mode flags 0x400
+[    2.726125] gs-decon 19470000.display-controller: assigned reserved memory node display-pool
+[    2.728535] gs-decon 19470000.display-controller: enabling frame start/done interrupts (INT_EN 0x00003000)
+[    2.728559] alsa: aoc_path_probe
+[    2.731175] [drm] Initialized gs-decon 0.1.0 for 19470000.display-controller on minor 1
+[    2.731195] gs-decon 19470000.display-controller: flip-only KMS on DECON0, 1080x2424, up to 120 Hz (at 60 Hz)
+[    2.736224] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    2.738436] alsa: aoc_card_init
+[    2.738671] alsa: aoc_snd_card_probe
+[    2.738678] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    2.745114] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    2.745321] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    2.745597] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+[    2.745604] cfg80211: failed to load regulatory.db
+[    2.749790] brcmfmac 0000:01:00.0: assigned reserved memory node wifi-dma-pool
+[    2.749896] brcmfmac 0000:01:00.0: enabling device (0000 -> 0002)
+[    2.797218] Bluetooth: hci0: BCM: chip id 191
+[    2.797467] Bluetooth: hci0: BCM: features 0x0f
+[    2.798580] Bluetooth: hci0: BCM4383A1
+[    2.798589] Bluetooth: hci0: BCM (001.002.015) build 0000
+[    2.799583] Bluetooth: hci0: BCM 'brcm/BCM.google,zumapro-stallion.hcd' Patch
+[    2.830602] brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac4383-pcie for chip BCM4383/2
+[    2.833180] alsa: aoc_snd_card_probe
+[    2.833193] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.125523] aoc 154b0000.aoc: attempting to load firmware "aoc-stallion.bin"
+[    3.145878] aoc: AoC board id 0x61302 rev 0x10000
+[    3.146455] aoc: successfully loaded firmware version 16099865-polygon type release
+[    3.146480] aoc 154b0000.aoc: AoC using default DVFS on this device.
+[    3.146813] aoc 154b0000.aoc: Loading signed aoc image
+[    3.147488] google-gsa 16490000.gsa: TZ: com.android.trusty.gsa.hwmgr.aoc connected
+[    3.150456] google-gsa 16490000.gsa: AoC cmd 0 (Trusty): 0
+[    3.155218] google-gsa 16490000.gsa: cmd 150: answer 0x80000096 err 0 argc 0
+[    3.155248] google-gsa 16490000.gsa: loading AoC image: header 0x0000000082d00000 body 0x0000000094000000
+[    3.183328] google-gsa 16490000.gsa: cmd 90: answer 0x8000005a err 0 argc 0
+[    3.183379] google-gsa 16490000.gsa: cmd 151: answer 0x80000097 err 0 argc 0
+[    3.183390] aoc 154b0000.aoc: preventing AP from sleep for 2 sec for aoc boot
+[    3.184320] google-gsa 16490000.gsa: AoC cmd 1 (Trusty): 2
+[    3.425394] maxtcpc 4-0025: dummy supplies not allowed for exclusive requests (id=vbus)
+[    3.425436] maxtcpc 4-0025: Failed to get vbus regulator handle
+[    3.830316] aoc: firmware version 16099865-polygon did become online with 94 services
+[    3.851548] aoc_chan: probe service with name com.google.usf
+[    3.852061] aoc_chan com.google.usf: Demux handler started!
+[    3.852253] aoc_chan: probe service with name com.google.usf.non_wake_up
+[    3.852550] aoc_chan com.google.usf.non_wake_up: Demux handler started!
+[    3.852674] aoc_chan: probe service with name com.google.chre
+[    3.854053] aoc_chan com.google.chre: Demux handler started!
+[    3.854138] aoc_chan: probe service with name com.google.chre.non_wake_up
+[    3.854737] alsa: aoc_snd_card_probe
+[    3.854743] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.856313] aoc_chan com.google.chre.non_wake_up: Demux handler started!
+[    3.856775] aoc_chan: probe service with name usf_sh_mem_doorbell
+[    3.857513] aoc_alsa audio_output_control: services 0: audio_output_control vs. audio_output_control
+[    3.857526] aoc_alsa audio_output_control: services number 32 vs. reg number 1
+[    3.857685] aoc_alsa audio_input_control: services 1: audio_input_control vs. audio_input_control
+[    3.857693] aoc_alsa audio_input_control: services number 32 vs. reg number 2
+[    3.857926] alsa: aoc_snd_card_probe
+[    3.857933] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.859098] alsa: aoc_snd_card_probe
+[    3.859101] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.872132] alsa: aoc_snd_card_probe
+[    3.872140] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.875757] alsa: aoc_snd_card_probe
+[    3.875762] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.882389] alsa: aoc_snd_card_probe
+[    3.882394] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.883886] aoc_alsa audio_playback0: services 2: audio_playback0 vs. audio_playback0
+[    3.883911] aoc_alsa audio_playback0: services number 32 vs. reg number 3
+[    3.883971] aoc_alsa audio_playback1: services 3: audio_playback1 vs. audio_playback1
+[    3.883979] aoc_alsa audio_playback1: services number 32 vs. reg number 4
+[    3.884034] alsa: aoc_snd_card_probe
+[    3.884037] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.884052] aoc_alsa audio_playback2: services 4: audio_playback2 vs. audio_playback2
+[    3.884060] aoc_alsa audio_playback2: services number 32 vs. reg number 5
+[    3.884130] aoc_alsa audio_playback3: services 5: audio_playback3 vs. audio_playback3
+[    3.884137] aoc_alsa audio_playback3: services number 32 vs. reg number 6
+[    3.884202] aoc_alsa audio_playback4: services 6: audio_playback4 vs. audio_playback4
+[    3.884209] aoc_alsa audio_playback4: services number 32 vs. reg number 7
+[    3.884269] aoc_alsa audio_playback5: services 7: audio_playback5 vs. audio_playback5
+[    3.884277] aoc_alsa audio_playback5: services number 32 vs. reg number 8
+[    3.884328] aoc_alsa audio_playback6: services 8: audio_playback6 vs. audio_playback6
+[    3.884348] aoc_alsa audio_playback6: services number 32 vs. reg number 9
+[    3.884803] aoc_alsa audio_raw: services 9: audio_raw vs. audio_raw
+[    3.884812] aoc_alsa audio_raw: services number 32 vs. reg number 10
+[    3.884871] alsa: aoc_snd_card_probe
+[    3.884873] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.884906] aoc_alsa audio_ultrasonic: services 10: audio_ultrasonic vs. audio_ultrasonic
+[    3.884914] aoc_alsa audio_ultrasonic: services number 32 vs. reg number 11
+[    3.884987] aoc_alsa audio_immersive: services 11: audio_immersive vs. audio_immersive
+[    3.884994] aoc_alsa audio_immersive: services number 32 vs. reg number 12
+[    3.890647] alsa: aoc_snd_card_probe
+[    3.890653] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.894984] brcmfmac: brcmf_c_process_txcap_blob: TxCap blob found, loading
+[    3.899271] aoc_alsa audio_haptics: services 12: audio_haptics vs. audio_haptics
+[    3.899285] aoc_alsa audio_haptics: services number 32 vs. reg number 13
+[    3.899426] aoc_alsa audio_hifiin: services 13: audio_hifiin vs. audio_hifiin
+[    3.899433] aoc_alsa audio_hifiin: services number 32 vs. reg number 14
+[    3.899541] aoc_alsa audio_hifiout: services 14: audio_hifiout vs. audio_hifiout
+[    3.899549] aoc_alsa audio_hifiout: services number 32 vs. reg number 15
+[    3.899612] aoc_alsa audio_voip_rx: services 15: audio_voip_rx vs. audio_voip_rx
+[    3.899619] aoc_alsa audio_voip_rx: services number 32 vs. reg number 16
+[    3.900233] aoc_alsa audio_incall_pb_0: services 16: audio_incall_pb_0 vs. audio_incall_pb_0
+[    3.900243] aoc_alsa audio_incall_pb_0: services number 32 vs. reg number 17
+[    3.900528] aoc_alsa audio_incall_pb_1: services 17: audio_incall_pb_1 vs. audio_incall_pb_1
+[    3.900538] aoc_alsa audio_incall_pb_1: services number 32 vs. reg number 18
+[    3.900888] alsa: aoc_snd_card_probe
+[    3.900893] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.901788] aoc_alsa audio_incall_pb_2: services 18: audio_incall_pb_2 vs. audio_incall_pb_2
+[    3.901802] aoc_alsa audio_incall_pb_2: services number 32 vs. reg number 19
+[    3.903253] aoc_alsa audio_incall_cap_0: services 19: audio_incall_cap_0 vs. audio_incall_cap_0
+[    3.903266] aoc_alsa audio_incall_cap_0: services number 32 vs. reg number 20
+[    3.903389] brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4383/2 wl0: Jul 23 2026 11:40:38 version 20.25.929.120 (g929dded) FWID 01-76b9bab7
+[    3.903991] alsa: aoc_snd_card_probe
+[    3.903995] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.904095] aoc_alsa audio_incall_cap_1: services 20: audio_incall_cap_1 vs. audio_incall_cap_1
+[    3.904109] aoc_alsa audio_incall_cap_1: services number 32 vs. reg number 21
+[    3.904210] aoc_alsa audio_incall_cap_2: services 21: audio_incall_cap_2 vs. audio_incall_cap_2
+[    3.904218] aoc_alsa audio_incall_cap_2: services number 32 vs. reg number 22
+[    3.905442] alsa: aoc_snd_card_probe
+[    3.905447] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.906496] alsa: aoc_snd_card_probe
+[    3.906501] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.907708] alsa: aoc_snd_card_probe
+[    3.907711] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.909257] alsa: aoc_snd_card_probe
+[    3.909261] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.910435] alsa: aoc_snd_card_probe
+[    3.910440] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.912380] aoc_alsa audio_capture0: services 22: audio_capture0 vs. audio_capture0
+[    3.912394] aoc_alsa audio_capture0: services number 32 vs. reg number 23
+[    3.912502] aoc_alsa audio_capture1: services 23: audio_capture1 vs. audio_capture1
+[    3.912510] aoc_alsa audio_capture1: services number 32 vs. reg number 24
+[    3.912591] aoc_alsa audio_capture2: services 24: audio_capture2 vs. audio_capture2
+[    3.912598] aoc_alsa audio_capture2: services number 32 vs. reg number 25
+[    3.912699] aoc_alsa audio_capture3: services 25: audio_capture3 vs. audio_capture3
+[    3.912707] aoc_alsa audio_capture3: services number 32 vs. reg number 26
+[    3.912757] aoc_alsa ultrasonic_capture: services 26: ultrasonic_capture vs. ultrasonic_capture
+[    3.912764] aoc_alsa ultrasonic_capture: services number 32 vs. reg number 27
+[    3.912814] aoc_alsa audio_voip_tx: services 27: audio_voip_tx vs. audio_voip_tx
+[    3.912821] aoc_alsa audio_voip_tx: services number 32 vs. reg number 28
+[    3.917111] alsa: aoc_snd_card_probe
+[    3.917116] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.926807] alsa: aoc_snd_card_probe
+[    3.926813] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.928060] alsa: aoc_snd_card_probe
+[    3.928064] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.929528] aoc_alsa decoder_eof: services 28: decoder_eof vs. decoder_eof
+[    3.929543] aoc_alsa decoder_eof: services number 32 vs. reg number 29
+[    3.929635] aoc_alsa audio_android_aec: services 29: audio_android_aec vs. audio_android_aec
+[    3.929643] aoc_alsa audio_android_aec: services number 32 vs. reg number 30
+[    3.929705] aoc_alsa audio_capture_inject: services 30: audio_capture_inject vs. audio_capture_inject
+[    3.929714] aoc_alsa audio_capture_inject: services number 32 vs. reg number 31
+[    3.930080] alsa: aoc_snd_card_probe
+[    3.930088] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.932200] alsa: aoc_snd_card_probe
+[    3.932204] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.938257] alsa: aoc_snd_card_probe
+[    3.938261] alsa: aoc_snd_card_probe: wait for aoc output ctrl
+[    3.940785] aoc_alsa audio_hotword_tap: services 31: audio_hotword_tap vs. audio_hotword_tap
+[    3.940801] aoc_alsa audio_hotword_tap: services number 32 vs. reg number 32
+[    3.940808] aoc_alsa audio_hotword_tap: alsa-aoc communication is ready!
+[    3.942124] alsa: aoc_snd_card_probe
+[    3.942291] alsa: Cannot find aoc device node
+[    3.942499] alsa: aoc_of_parse_hs_jack: no hs jack
+[    3.942510] alsa: platform has hac amp
+[    3.942519] alsa: aoc_of_parse_clks: no clks
+[    3.950090] alsa: aoc_speaker_limits: Top Digital PCM Volume: limit 817, initial 657: -2
+[    3.950098] alsa: aoc_speaker_limits: Top Analog PCM Volume: limit 10: -22
+[    3.950101] alsa: aoc_speaker_limits: Bottom Digital PCM Volume: limit 817, initial 657: -2
+[    3.950104] alsa: aoc_speaker_limits: Bottom Analog PCM Volume: limit 10: -22
+[    4.021417] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 169
+[    4.021435] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 173
+[    4.021439] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 177
+[    4.021443] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 169
+[    4.021446] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 173
+[    4.021449] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 177
+[    4.021452] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 169
+[    4.021455] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 173
+[    4.021457] ieee80211 phy0: brcmf_construct_chaninfo: Ignoring unexpected firmware channel 177
+[    4.155150] brcmfmac 0000:01:00.0 wlp1s0: renamed from wlan0
+[    4.382355] cs40l26-vibra 5-0043: DSP1: Firmware: 1800d4 vendor: 0x2 v7.2.91, 13 algorithms
+[    4.411173] cs40l26-vibra 5-0043: DSP1: cs40l26.bin (v2): v7.2.91
+[    4.411201] cs40l26-vibra 5-0043: DSP1: cs40l26: Speakerphone
+[    4.527420] cs40l26-vibra 5-0043: DSP1: cs40l26: Date: 2025-03-31
+[    4.527460] cs40l26-vibra 5-0043: DSP1: cs40l26: USER COMMENT: 
+[    5.188792] aoc 154b0000.aoc: re-enabling low power mode
+[    5.978310] Bluetooth: hci0: BCM: features 0x0f
+[    5.979695] Bluetooth: hci0: BCM4383A3 REL M26 STA5 BR:1358 FW:22afd29bf7 CFG:0cce7acb54 [Baseline: 1368]
+[    5.979715] Bluetooth: hci0: BCM (001.002.015) build 0368
+[    6.014048] Bluetooth: hci0: Failed to read codec capabilities (-22)
+[    6.014455] Bluetooth: hci0: Failed to read codec capabilities (-22)
+[    6.014813] Bluetooth: hci0: Failed to read codec capabilities (-22)
+[    6.015398] Bluetooth: hci0: Failed to read codec capabilities (-22)
+[    6.015745] Bluetooth: hci0: Failed to read codec capabilities (-22)
+[    6.016080] Bluetooth: hci0: Failed to read codec capabilities (-22)
+[    6.016416] Bluetooth: hci0: Failed to read codec capabilities (-22)
+[    6.468753] ieee80211 phy0: brcmf_p2p_create_p2pdev: timeout occurred
+[    6.468786] ieee80211 phy0: brcmf_cfg80211_add_iface: add iface p2p-dev-wlp1s0 type 10 failed: err=-5
+[    7.767494] cs40l26-vibra 5-0043: Firmware 0x1800d4 rev 7.2.91 running
+[    7.767815] input: cs40l26_vibra as /devices/platform/soc/10c900c0.usi/10c90000.i2c/i2c-5/5-0043/input/input3
+[    8.122921] gs-decon 19470000.display-controller: 120 Hz
+[    8.236634] workqueue: work func gs_decon_flip_timeout [gs_decon] enqueued on deprecated workqueue. Use system_{percpu|dfl}_wq instead.
+[    9.684402] alsa: aoc_path_put: set ep 5 hw_id 0x6 enable 1 chip 00000000eb434375
+[    9.684415] alsa: bind: src:5 - sink:0!
+[    9.684429] alsa: alsa-aoc cmd [output] id 0x010f, size 11, cntr 1
+[    9.685228] alsa: alsa-aoc cmd [input] id 0x00fb, size 9, cntr 2
+[    9.686981] alsa: alsa-aoc cmd [input] id 0x00fc, size 9, cntr 3
+[    9.688723] alsa: alsa-aoc cmd [input] id 0x00eb, size 18, cntr 4
+[    9.690726] alsa: alsa-aoc cmd [input] id 0x00e9, size 18, cntr 5
+[    9.691071] alsa: aoc_path_put: set ep 0 hw_id 0xa enable 1 chip 00000000eb434375
+[    9.691555] alsa: audio_playback5 supports interrupt-driven
+[    9.691691] alsa: be_prepare: dai TDM_0_RX id 0x80000006
+[    9.844803] alsa: alsa-aoc cmd [output] id 0x00ce, size 28, cntr 6
+[    9.845445] alsa: alsa-aoc cmd [output] id 0x012a, size 18, cntr 7
+[    9.846028] alsa: audio_capture0 supports interrupt-driven
+[    9.846143] alsa: be_prepare: dai INTERNAL_MIC_TX id 0xc000000a
+[    9.846165] alsa: alsa-aoc cmd [input] id 0x00e0, size 22, cntr 8
+[    9.848043] alsa: alsa-aoc cmd [input] id 0x0167, size 17, cntr 9
+[    9.848366] alsa: alsa-aoc cmd [input] id 0x00e9, size 18, cntr 10
+[    9.849734] alsa: mic_input_source = 1
+[    9.905510] alsa: be_shutdown: dai TDM_0_RX id 0x80000006
+[    9.905527] alsa: audio_playback5 free interrupt handler
+[    9.906040] alsa: be_shutdown: dai INTERNAL_MIC_TX id 0xc000000a
+[    9.906046] alsa: aoc_record_filter_runtime_control: port 0xc000000a runtime 0
+[    9.907010] alsa: audio_capture0 free interrupt handler
+[    9.907023] alsa: aoc_audio_close: record stop
+[    9.908524] alsa: aoc_path_put: set ep 5 hw_id 0x6 enable 0 chip 00000000eb434375
+[    9.908529] alsa: unbind: src:5 - sink:0!
+[    9.910755] alsa: aoc_path_put: set ep 0 hw_id 0xa enable 0 chip 00000000eb434375
+[    9.910961] alsa: aoc_path_put: set ep 5 hw_id 0x6 enable 1 chip 00000000eb434375
+[    9.910968] alsa: bind: src:5 - sink:0!
+[    9.915107] alsa: aoc_path_put: set ep 0 hw_id 0xa enable 1 chip 00000000eb434375
+[    9.915333]  audio_playback0: ASoC: no backend DAIs enabled for audio_playback0, possibly missing ALSA mixer-based routing or UCM profile
+[    9.915550] alsa: audio_playback5 supports interrupt-driven
+[    9.915633] alsa: be_prepare: dai TDM_0_RX id 0x80000006
+[   10.049273] alsa: be_shutdown: dai TDM_0_RX id 0x80000006
+[   10.049298] alsa: audio_playback5 free interrupt handler
+[   10.049775] alsa: audio_capture0 supports interrupt-driven
+[   10.049885] alsa: be_prepare: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.050946] alsa: mic_input_source = 1
+[   10.106317] alsa: be_shutdown: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.106326] alsa: aoc_record_filter_runtime_control: port 0xc000000a runtime 0
+[   10.107240] alsa: audio_capture0 free interrupt handler
+[   10.107256] alsa: aoc_audio_close: record stop
+[   10.109502] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.109507] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (18)
+[   10.109513] alsa: audio_incall_pb_0 supports interrupt-driven
+[   10.111323] alsa: audio_incall_pb_0 free interrupt handler
+[   10.111357] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.111360] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (19)
+[   10.111364] alsa: audio_incall_pb_1 supports interrupt-driven
+[   10.113290] alsa: audio_incall_pb_1 free interrupt handler
+[   10.113324] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.113326] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (20)
+[   10.113330] alsa: audio_incall_cap_0 supports interrupt-driven
+[   10.115290] alsa: audio_incall_cap_0 free interrupt handler
+[   10.115324] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.115327] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (21)
+[   10.115330] alsa: audio_incall_cap_1 supports interrupt-driven
+[   10.117293] alsa: audio_incall_cap_1 free interrupt handler
+[   10.117360] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.117363] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (22)
+[   10.117367] alsa: audio_incall_cap_2 supports interrupt-driven
+[   10.119290] alsa: audio_incall_cap_2 free interrupt handler
+[   10.120114] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.120133] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (25)
+[   10.121288] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.121298] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (26)
+[   10.123166] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.123174] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (27)
+[   10.125087] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.125091] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (29)
+[   10.125095] alsa: audio_incall_pb_2 supports interrupt-driven
+[   10.127293] alsa: audio_incall_pb_2 free interrupt handler
+[   10.127364] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.127367] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (31)
+[   10.129004] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.129007] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (32)
+[   10.130996] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.130998] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (33)
+[   10.131001] google-aoc-snd-incall google-aoc-snd-incall: ERR:-22 fail to alloc service for audio_incall_cap_3
+[   10.131005] google-aoc-snd-incall google-aoc-snd-incall: ASoC error (-22): at snd_soc_component_open() on google-aoc-snd-incall
+[   10.131010]  audio_incall_cap_3: ASoC error (-22): at __soc_pcm_open() on audio_incall_cap_3
+[   10.131385] alsa: get asp mode: block=18, component=2, key=0
+[   10.133954] alsa: get asp mode: block=17, component=2, key=0
+[   10.135872] alsa: get asp mode: block=19, component=15, key=1
+[   10.136336] alsa: get asp mode: block=19, component=15, key=0
+[   10.137871] alsa: get asp mode: block=16, component=2, key=0
+[   10.139023] alsa: get asp mode: block=20, component=2, key=0
+[   10.141035] alsa: sink_state:0 - 1
+[   10.141151] alsa: sink_state:1 - 0
+[   10.141266] alsa: sink_state:2 - 0
+[   10.141589] alsa: sink_state:3 - 0
+[   10.141863] alsa: sink_state:4 - 0
+[   10.151918] not support hac amp
+[   10.152733] alsa: get asp mode: block=18, component=2, key=0
+[   10.155325] alsa: get asp mode: block=17, component=2, key=0
+[   10.158077] alsa: get asp mode: block=19, component=15, key=1
+[   10.158823] alsa: get asp mode: block=19, component=15, key=0
+[   10.159857] alsa: get asp mode: block=16, component=2, key=0
+[   10.161005] alsa: get asp mode: block=20, component=2, key=0
+[   10.165888] alsa: sink_state:0 - 1
+[   10.166006] alsa: sink_state:1 - 0
+[   10.166121] alsa: sink_state:2 - 0
+[   10.166243] alsa: sink_state:3 - 0
+[   10.166557] alsa: sink_state:4 - 0
+[   10.177120] not support hac amp
+[   10.177721] alsa: get asp mode: block=18, component=2, key=0
+[   10.179096] alsa: get asp mode: block=17, component=2, key=0
+[   10.180062] alsa: get asp mode: block=19, component=15, key=1
+[   10.180638] alsa: get asp mode: block=19, component=15, key=0
+[   10.181872] alsa: get asp mode: block=16, component=2, key=0
+[   10.182999] alsa: get asp mode: block=20, component=2, key=0
+[   10.184932] alsa: sink_state:0 - 1
+[   10.185052] alsa: sink_state:1 - 0
+[   10.185167] alsa: sink_state:2 - 0
+[   10.185282] alsa: sink_state:3 - 0
+[   10.185609] alsa: sink_state:4 - 0
+[   10.196548] not support hac amp
+[   10.197160] alsa: get asp mode: block=18, component=2, key=0
+[   10.201198] alsa: get asp mode: block=17, component=2, key=0
+[   10.207210] alsa: get asp mode: block=19, component=15, key=1
+[   10.209827] alsa: get asp mode: block=19, component=15, key=0
+[   10.210908] alsa: get asp mode: block=16, component=2, key=0
+[   10.212008] alsa: get asp mode: block=20, component=2, key=0
+[   10.213919] alsa: sink_state:0 - 1
+[   10.214044] alsa: sink_state:1 - 0
+[   10.214163] alsa: sink_state:2 - 0
+[   10.214286] alsa: sink_state:3 - 0
+[   10.214613] alsa: sink_state:4 - 0
+[   10.224935] not support hac amp
+[   10.229697] alsa: aoc_path_put: set ep 5 hw_id 0x6 enable 1 chip 00000000eb434375
+[   10.229706] alsa: bind: src:5 - sink:0!
+[   10.232934] alsa: aoc_path_put: set ep 0 hw_id 0xa enable 1 chip 00000000eb434375
+[   10.233237] alsa: audio_playback5 supports interrupt-driven
+[   10.233358] alsa: be_prepare: dai TDM_0_RX id 0x80000006
+[   10.354542] alsa: audio_capture0 supports interrupt-driven
+[   10.354665] alsa: be_prepare: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.358834] alsa: mic_input_source = 1
+[   10.415247] alsa: be_shutdown: dai TDM_0_RX id 0x80000006
+[   10.415259] alsa: audio_playback5 free interrupt handler
+[   10.416096] alsa: be_shutdown: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.416100] alsa: aoc_record_filter_runtime_control: port 0xc000000a runtime 0
+[   10.417117] alsa: audio_capture0 free interrupt handler
+[   10.417129] alsa: aoc_audio_close: record stop
+[   10.418656] alsa: aoc_path_put: set ep 5 hw_id 0x6 enable 0 chip 00000000eb434375
+[   10.418661] alsa: unbind: src:5 - sink:0!
+[   10.420866] alsa: aoc_path_put: set ep 0 hw_id 0xa enable 0 chip 00000000eb434375
+[   10.421042] alsa: aoc_path_put: set ep 5 hw_id 0x6 enable 1 chip 00000000eb434375
+[   10.421049] alsa: bind: src:5 - sink:0!
+[   10.427010] alsa: aoc_path_put: set ep 0 hw_id 0xa enable 1 chip 00000000eb434375
+[   10.427613] alsa: audio_playback5 supports interrupt-driven
+[   10.427731] alsa: be_prepare: dai TDM_0_RX id 0x80000006
+[   10.548195] alsa: be_shutdown: dai TDM_0_RX id 0x80000006
+[   10.548214] alsa: audio_playback5 free interrupt handler
+[   10.548603] alsa: audio_capture0 supports interrupt-driven
+[   10.548733] alsa: be_prepare: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.550404] alsa: mic_input_source = 1
+[   10.604325] alsa: be_shutdown: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.604330] alsa: aoc_record_filter_runtime_control: port 0xc000000a runtime 0
+[   10.605315] alsa: audio_capture0 free interrupt handler
+[   10.605328] alsa: aoc_audio_close: record stop
+[   10.607754] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.607765] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (18)
+[   10.607771] alsa: audio_incall_pb_0 supports interrupt-driven
+[   10.609159] alsa: audio_incall_pb_0 free interrupt handler
+[   10.609260] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.609266] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (19)
+[   10.609271] alsa: audio_incall_pb_1 supports interrupt-driven
+[   10.611157] alsa: audio_incall_pb_1 free interrupt handler
+[   10.611240] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.611246] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (20)
+[   10.611251] alsa: audio_incall_cap_0 supports interrupt-driven
+[   10.613160] alsa: audio_incall_cap_0 free interrupt handler
+[   10.613239] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.613244] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (21)
+[   10.613249] alsa: audio_incall_cap_1 supports interrupt-driven
+[   10.615402] alsa: audio_incall_cap_1 free interrupt handler
+[   10.615480] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.615485] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (22)
+[   10.615490] alsa: audio_incall_cap_2 supports interrupt-driven
+[   10.617326] alsa: audio_incall_cap_2 free interrupt handler
+[   10.617909] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.617916] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (25)
+[   10.619166] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.619172] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (26)
+[   10.621167] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.621173] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (27)
+[   10.623262] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.623269] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (29)
+[   10.623274] alsa: audio_incall_pb_2 supports interrupt-driven
+[   10.625418] alsa: audio_incall_pb_2 free interrupt handler
+[   10.625578] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.625584] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (31)
+[   10.627164] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.627170] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (32)
+[   10.629165] google-aoc-snd-incall google-aoc-snd-incall: stream (0)
+[   10.629171] google-aoc-snd-incall google-aoc-snd-incall: pcm device open (33)
+[   10.629176] google-aoc-snd-incall google-aoc-snd-incall: ERR:-22 fail to alloc service for audio_incall_cap_3
+[   10.629180] google-aoc-snd-incall google-aoc-snd-incall: ASoC error (-22): at snd_soc_component_open() on google-aoc-snd-incall
+[   10.629188]  audio_incall_cap_3: ASoC error (-22): at __soc_pcm_open() on audio_incall_cap_3
+[   10.629629] alsa: get asp mode: block=18, component=2, key=0
+[   10.634985] alsa: get asp mode: block=17, component=2, key=0
+[   10.640973] alsa: get asp mode: block=19, component=15, key=1
+[   10.643314] alsa: get asp mode: block=19, component=15, key=0
+[   10.648978] alsa: get asp mode: block=16, component=2, key=0
+[   10.654972] alsa: get asp mode: block=20, component=2, key=0
+[   10.666969] alsa: sink_state:0 - 1
+[   10.668968] alsa: sink_state:1 - 0
+[   10.670970] alsa: sink_state:2 - 0
+[   10.673108] alsa: sink_state:3 - 0
+[   10.674968] alsa: sink_state:4 - 0
+[   10.685390] not support hac amp
+[   10.685853] alsa: get asp mode: block=18, component=2, key=0
+[   10.688104] alsa: get asp mode: block=17, component=2, key=0
+[   10.690129] alsa: get asp mode: block=19, component=15, key=1
+[   10.690872] alsa: get asp mode: block=19, component=15, key=0
+[   10.691980] alsa: get asp mode: block=16, component=2, key=0
+[   10.693059] alsa: get asp mode: block=20, component=2, key=0
+[   10.694892] alsa: sink_state:0 - 1
+[   10.695016] alsa: sink_state:1 - 0
+[   10.695149] alsa: sink_state:2 - 0
+[   10.695266] alsa: sink_state:3 - 0
+[   10.695380] alsa: sink_state:4 - 0
+[   10.707556] not support hac amp
+[   10.708186] alsa: get asp mode: block=18, component=2, key=0
+[   10.712986] alsa: get asp mode: block=17, component=2, key=0
+[   10.718974] alsa: get asp mode: block=19, component=15, key=1
+[   10.721313] alsa: get asp mode: block=19, component=15, key=0
+[   10.726969] alsa: get asp mode: block=16, component=2, key=0
+[   10.730968] alsa: get asp mode: block=20, component=2, key=0
+[   10.742968] alsa: sink_state:0 - 1
+[   10.744972] alsa: sink_state:1 - 0
+[   10.746964] alsa: sink_state:2 - 0
+[   10.747078] alsa: sink_state:3 - 0
+[   10.747194] alsa: sink_state:4 - 0
+[   10.757305] not support hac amp
+[   10.757855] alsa: get asp mode: block=18, component=2, key=0
+[   10.763734] alsa: get asp mode: block=17, component=2, key=0
+[   10.765955] alsa: get asp mode: block=19, component=15, key=1
+[   10.767933] alsa: get asp mode: block=19, component=15, key=0
+[   10.771973] alsa: get asp mode: block=16, component=2, key=0
+[   10.774256] alsa: get asp mode: block=20, component=2, key=0
+[   10.781715] alsa: sink_state:0 - 1
+[   10.781981] alsa: sink_state:1 - 0
+[   10.783939] alsa: sink_state:2 - 0
+[   10.785870] alsa: sink_state:3 - 0
+[   10.785995] alsa: sink_state:4 - 0
+[   10.800488] not support hac amp
+[   10.821664] alsa: audio_playback5 supports interrupt-driven
+[   10.821848] alsa: be_shutdown: dai TDM_0_RX id 0x80000006
+[   10.821855] alsa: audio_playback5 free interrupt handler
+[   10.824282] alsa: audio_capture0 supports interrupt-driven
+[   10.824997] alsa: be_shutdown: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.825006] alsa: audio_capture0 free interrupt handler
+[   10.825018] alsa: aoc_audio_close: record stop
+[   10.828856] alsa: audio_playback5 supports interrupt-driven
+[   10.829011] alsa: be_shutdown: dai TDM_0_RX id 0x80000006
+[   10.829017] alsa: audio_playback5 free interrupt handler
+[   10.829145] alsa: audio_playback5 supports interrupt-driven
+[   10.829254] alsa: be_shutdown: dai TDM_0_RX id 0x80000006
+[   10.829259] alsa: audio_playback5 free interrupt handler
+[   10.829475] alsa: audio_capture0 supports interrupt-driven
+[   10.829589] alsa: be_shutdown: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.829593] alsa: audio_capture0 free interrupt handler
+[   10.829602] alsa: aoc_audio_close: record stop
+[   10.830063] alsa: audio_capture0 supports interrupt-driven
+[   10.830163] alsa: be_shutdown: dai INTERNAL_MIC_TX id 0xc000000a
+[   10.830167] alsa: audio_capture0 free interrupt handler
+[   10.830176] alsa: aoc_audio_close: record stop
+[   11.408746] ieee80211 phy0: brcmf_msgbuf_process_rx_complete: Received unexpected monitor pkt
+[   11.411269] ieee80211 phy0: brcmf_msgbuf_process_rx_complete: Received unexpected monitor pkt
+[   11.563095] ieee80211 phy0: brcmf_msgbuf_process_rx_complete: Received unexpected monitor pkt
+[   11.568646] ieee80211 phy0: brcmf_msgbuf_process_rx_complete: Received unexpected monitor pkt
+[   11.577637] ieee80211 phy0: brcmf_msgbuf_process_rx_complete: Received unexpected monitor pkt
+[   31.720964] pp3200-cam-bb: disabling
+[   36.378455] panel-google-tg4c 19440000.dsi.0: AOD on (level 2)
+[   54.506728] gs-decon 19470000.display-controller: self refresh on
+[  109.831208] gs-dsim-cmd 19440000.dsi: switching from 120 to 60 Hz failed: -16
+[  109.831246] gs-decon 19470000.display-controller: staying at 120 Hz: -16
+[  155.010684] gs-dsim-cmd 19440000.dsi: switching from 120 to 60 Hz failed: -16
+[  155.010739] gs-decon 19470000.display-controller: staying at 120 Hz: -16
+[  253.367235] gs-decon 19470000.display-controller: self refresh off
+[  253.367337] panel-google-tg4c 19440000.dsi.0: AOD off (level 0)
+[  253.492657] ieee80211 phy0: brcmf_fil_cmd_data: bus is down. we have nothing to do.
+[  253.492692] ieee80211 phy0: send_key_to_dongle: wsec_key error (-5)
+[  253.492705] ieee80211 phy0: brcmf_fil_cmd_data: bus is down. we have nothing to do.
+[  253.492715] ieee80211 phy0: send_key_to_dongle: wsec_key error (-5)
+[  253.492726] ieee80211 phy0: brcmf_fil_cmd_data: bus is down. we have nothing to do.
+[  253.492737] ieee80211 phy0: send_key_to_dongle: wsec_key error (-5)
+[  254.242306] pci_bus 0000:01: busn_res: [bus 01-ff] is released
+[  254.243460] pci_bus 0000:00: busn_res: [bus 00-ff] is released
+[  254.274813] zumapro-sys-sleep: last progress: none (cold boot or PO_RESET wiped DRAM, magic=0x00000000 head0=0x00000000)
+[  254.275629] zumapro-sys-sleep: loaded: enable=0 dry_run=1 pmureg_ready=1 flexpmu_dbg=FOUND defer_pad_release=1 lpm_init=0 wdt=READY trace=READY
+[  254.637785] gs-decon 19470000.display-controller: 60 Hz
+[  257.593261] sys-sleep-check: stage 3-psci-probe entering PSCI SYSTEM_SUSPEND inform=0 wdt=45s
+[  258.634309] PM: suspend entry (deep)
+[  258.667570] Filesystems sync: 0.033 seconds
+[  258.678509] Freezing user space processes
+[  258.682626] Freezing user space processes completed (elapsed 0.004 seconds)
+[  258.682642] OOM killer disabled.
+[  258.682647] Freezing remaining freezable tasks
+[  258.686047] Freezing remaining freezable tasks completed (elapsed 0.003 seconds)
+[  258.688432] samsung-pinctrl 154e0000.pinctrl: wake enabled for irq 73
+[  258.688569] pp3200-cam-bb: No configuration
+[  258.688767] samsung-pinctrl 154d0000.pinctrl: wake enabled for irq 64
+[  258.739472] samsung-pinctrl 154d0000.pinctrl: wake enabled for irq 59
+[  258.745791] Disabling non-boot CPUs ...
+[  258.748435] psci: CPU7 killed (polled 0 ms)
+[  258.753973] psci: CPU6 killed (polled 0 ms)
+[  258.758980] psci: CPU5 killed (polled 0 ms)
+[  258.763731] psci: CPU4 killed (polled 0 ms)
+[  258.768066] psci: CPU3 killed (polled 0 ms)
+[  258.771403] psci: CPU2 killed (polled 0 ms)
+[  258.774879] psci: CPU1 killed (polled 0 ms)
+[  258.776272] zumapro-sys-sleep: entering SYS_SLEEP on cpu0: seq=1 saved=0 inform=0 skip_enter=1 wdt=45s wake_en=0x00000000/0x00000000 eint=0xfffbffff/0x02ffffdf pre apdn=0 mifdn=0
+[   0.000000] [I] [GS] secure payload loading took 0ms
+[   0.000000] [I] [GS] platform info binded: true
+[   0.000000] [I] [GS] platform info: 061306010000
+[   7.531848] [I] [MAIN] 
+welcome to lk/MP
+
+[   7.531881] [I] [MAIN] boot args 0x1 0x0 0x0 0x0
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.532638] [I] [GS] acpm locks regulators
+[   7.532695] [I] [GS] Soc Product ID: 0x09875
+[   7.532733] [I] [GS] Soc rev: A1
+[   7.532765] [I] [GS] Soc ID: 0x10b52c3dea48
+[   7.532802] [I] [GS] DVFS version: 2
+[   7.532838] [E] [LNXDBG] magic_number must be 0xcceeddff but 0x00000000
+[   7.532897] [E] [LNXDBG] vendor magic_number must be 0xcceeddff but 0x00000000
+[   7.532991] [I] [PMIC] S2MPG_M CHIPID read: 0x10
+[   7.533059] [I] [PMIC] S2MPG_S CHIPID read: 0x10
+[   7.533129] [I] [PMIC] S2MPG_M PWRONSRC read: 0x4
+[   7.533206] [I] [PMIC] S2MPG_M OFFSRC1 read: 0x10
+[   7.533276] [I] [PMIC] S2MPG_M OFFSRC2 read: 0x0
+[   7.533346] [I] [PMIC] S2MPG_M RTC_WTSR read: 0x7e
+[   7.533395] [I] [PMIC] S2MPG_M INT1: 0x30
+[   7.533432] [I] [PMIC] S2MPG_M INT2: 0x0
+[   7.533462] [I] [PMIC] S2MPG_M INT3: 0x0
+[   7.533493] [I] [PMIC] S2MPG_M INT4: 0x0
+[   7.533527] [I] [PMIC] S2MPG_M INT5: 0x0
+[   7.533591] [I] [PMIC] S2MPG_S OFFSRC1 read: 0x11
+[   7.533636] [I] [PMIC] S2MPG_S INT1: 0x83
+[   7.533668] [I] [PMIC] S2MPG_S INT2: 0x80
+[   7.533703] [I] [PMIC] S2MPG_S INT3: 0x0
+[   7.533734] [I] [PMIC] S2MPG_S INT4: 0x0
+[   7.533768] [I] [PMIC] S2MPG_S INT5: 0x0
+APC Bootmetrics:
+  BL1: MT:1 / DT:ENTRY / 103768 us
+  BL1: MT:2 / DT:LOAD  / 7376 us
+  BL1: MT:F / DT:EXIT  / 142280 us
+  PBL: MT:1 / DT:ENTRY / 142416 us
+  PBL: MT:2 / DT:LOAD  / 19464 us
+  PBL: MT:F / DT:EXIT  / 207352 us
+  BL2: MT:1 / DT:ENTRY / 208912 us
+  BL2: MT:2 / DT:LOAD  / 160 us
+  BL2: MT:3 / DT:LOAD  / 152 us
+  BL2: MT:4 / DT:CHECK / 336880 us
+  BL2: MT:5 / DT:CHECK / 2096 us
+  BL2: MT:6 / DT:LOAD  / 6804160 us
+  BL2: MT:7 / DT:CHECK / 6899664 us
+  BL2: MT:8 / DT:CHECK / 6899808 us
+  BL2: MT:9 / DT:LOAD  / 44456 us
+  BL2: MT:A / DT:LOAD  / 31400 us
+  BL2: MT:B / DT:LOAD  / 298792 us
+  BL2: MT:C / DT:LOAD  / 8 us
+  BL2: MT:F / DT:EXIT  / 7324008 us
+  PBL: MT:3 / DT:LOAD  / 81768 us
+  PBL: MT:4 / DT:LOAD  / 27936 us
+  PBL: MT:5 / DT:LOAD  / 5968 us
+  PBL: MT:6 / DT:CHECK / 7454872 us
+  PBL: MT:7 / DT:CHECK / 7455008 us
+  EL3: MT:1 / DT:ENTRY / 7457784 us
+  EL3: MT:D / DT:CHECK / 7473368 us
+  EL3: MT:E / DT:CHECK / 7519904 us
+  EL3: MT:F / DT:EXIT  / 7519944 us
+APC Breadcrumbs(v2.4):
+ stages(S): 0000406F / 0000404F
+  flags(S): 000022C0 / 000022C0
+stages(NS): 00005FFE / 00005004
+ flags(NS): 0000D400 / 0000D400
+    status: 00000000 / 00000000
+    device: 00000001 / 00000001
+   tmutrip: 00000000 / 00000000
+     reset: 00180000 / 00180000
+[   7.534766] [E] [DBGC] GSA Breadcrumb:
+00000000 0000000d 00000000 00000000  |................|
+00000000 00000000 00000001           |............    |
+[   7.534905] [I] [DPM] SBDP initialized: chipid allowed=0, dpm_state=0x0000
+[   7.534963] [E] [DPM] check header failed
+[   7.535098] [I] [dev] initializing device i2c:usi00
+[   7.535142] [I] [I2C] usi00: version 2.2
+[   7.535195] [I] [dev] initializing device i2c:usi04
+[   7.535236] [I] [I2C] usi04: version 2.2
+[   7.535284] [I] [dev] initializing device i2c:usi06
+[   7.535329] [I] [I2C] usi06: version 2.2
+[   7.535377] [I] [dev] initializing device i2c:usi09
+[   7.535418] [I] [I2C] usi09: version 2.2
+[   7.535470] [I] [dev] initializing device i2cm:i2cm0
+[   7.535517] [I] DVFS init
+[   7.537758] [I] DVFS init done
+[   7.537789] [I] [UFS] UFS EVT version 0
+[   7.537833] [I] [UFS] controller version 3.0 found
+[   7.537874] [I] [UFS] capabilities 0x1383ff1f
+[   7.538085] [I] [UFS] UFS device found
+zuma_ufs_device_init_done
+[   7.538135] [E] [UFS] ufshc_notify done
+[   7.538205] [I] [UFS] ufshc_power_mode_change HS gear 4
+[   7.548402] [I] [UFS] ufshc: bBootLunEn 0x2
+[   7.548521] [I] [UFS] UFS device SKhynix HN8T05DEHKX073 version 3.1
+[   7.548572] [I] [UFS] Enabled LUNs found 4
+[   7.548629] [I] [UFS] UFS device total size 127984992256
+[   7.548715] [I] [UFS] Temp too high enabled
+[   7.548790] [I] [UFS] Temp too low enabled
+[   7.549246] [I] [UFS] Write Booster: available buffer=0x0 lifetime=0x1 current buffer=0x1e00
+[   7.549332] [I] [RIPCURRENTPRO] boot slot: b
+[   7.551092] [I] [A/B] slot data a: 0x00001a02
+[   7.551127] [I] [A/B] slot data b: 0x00001401
+[   7.551717] [I] [RIPCURRENTPRO] platform info: 061306010000
+[   7.551903] [I] [dev] initializing device cs40l2x:cs40l26
+[   7.558894] [I] [CS40L2x] CS40L26 found
+[   7.560564] [I] [dev] initializing device nfc:st21nfc
+[   7.562470] [I] [MAX77759] tcpc vendor id 56
+[   7.562510] [I] TCPM: C implementation is used
+[   7.563495] [BMS] found 77779 on usi6
+[   7.563526] [BMS] bms_init init usi10 as sec_i2c
+[   7.563564] [I] [dev] initializing device i2c:usi10
+[   7.563607] [I] [I2C] usi10: version 2.2
+[   7.563957] [I] [MAX77779fg] FG device name 0x5100
+[   7.564307] [I] [MAX77779fg] FG firmware 3.26 (rev: 0x02), TestProgramRev: 62
+[   7.564778] [I] [BMS] [max77779fg] SOC(61), VCELL(4047), INOW(209), IAVG(207)
+[   7.565354] [I] [BMS] fship 0x0
+[   7.565479] [I] [BMS] master disconnect reason 0x0
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.568285] [I] [FUSE] LCS state:PRODUCTION
+[   7.568501] [I] [RIPCURRENTPRO] saving ddr training data
+[   7.569781] [I] [FFU] no valid file
+[TMU:0] 60
+[TMU:1] 57
+[   7.606538] [I] [BOOTREASON_HIST] cur=0xcbea, prev=0xcbea
+[   7.609837] [I] [DSIM] dsim_probe dsim0+
+[   7.609878] [I] [DSIM] using data lane count(4)
+[   7.632298] [E] [DSIM] dsim0 wait phy pll stable
+[   7.649414] [I] [DPU] Succeeded to read panel product id : 0x3580a040
+[   7.649463] [E] [DPU] is_compatible is not defined!
+[   7.649503] [I] [DPU] panel_rev: 0x1000
+[   7.649638] [I] [DSIM] use panel google-staea for dsim0
+[   7.649680] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
+[   7.649736] [I] [DSIM] dsim_probe dsim1+
+[   7.649774] [I] [DSIM] using data lane count(4)
+[   7.649844] [E] [DSIM] dsim1 wait phy pll stable
+[   7.700770] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
+[   7.700817] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
+[   7.700856] [E] [DSIM] dsim fail to get panel operation
+[   7.700932] [E] [DSIM] dsim has error.
+[   7.700962] [E] [DSIM] dsim_probe -: dsim1 probe failed.
+[   7.701001] [I] [DSIM] dsim1 probe was failed
+[   7.701033] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
+[   7.717240] [E] [DSIM] dsim0 wait phy pll stable
+[   7.731603] [E] [RIPCURRENTPRO] [   8.647588] [I] [DSS] -------------------- DSS LOGS START --------------------
+[PRE] reset message: APC Watchdog Early
+[PRE] RST_STAT: 0x1 - CLUSTER0_NONCPU_WDTRESET
+[PRE] GSA_RESET_STATUS: 0x10 - GSA_INTERMEDIATE_RESET
+[PRE] Reboot reason: 0xcbea - APC Watchdog Early
+[PRE] Reboot mode: 0x0 - Normal Boot
+[   8.650398] [DSS] APC Breadcrumbs(v2.4):
+ stages(S): 0000406F / 00004030
+  flags(S): 000022C0 / 000022C0
+stages(NS): 00005FFE / 00005004
+ flags(NS): 0000D400 / 0000D400
+    status: 00000000 / 00000000
+    device: 00000001 / 00000001
+   tmutrip: 00000000 / 00000000
+     reset: 00180000 / 00000001
+[   8.652169] [E] [DBGC] GSA Breadcrumb:
+00000000 fffd000d 00000000 00000000  |................|
+00000000 00000000 00000010           |............    |
+[   8.653880] [I] [DBGC] ACPM GPR DUMP - NOT AVAILABLE
+STATES_MIF|TOP - 0x485bf6 | 0x467e71
+
+          pd-apm - 0x0	          pd-cmu - 0x0	       pd-cpucl0 - 0x0	       pd-cpucl1 - 0x0	
+       pd-cpucl2 - 0x0	          pd-g3d - 0x10	pd-embedded_cpucl0 - 0x10	pd-embedded_cpucl1 - 0x0	
+pd-embedded_cpucl2 - 0x0	 pd-embedded_g3d - 0x10	         pd-dpub - 0x10	        pd-dpuf0 - 0x10	
+        pd-dpuf1 - 0x10	          pd-g2d - 0x10	          pd-gdc - 0x10	          pd-gse - 0x10	
+         pd-mcsc - 0x10	          pd-mfc - 0x10	         pd-rgbp - 0x10	          pd-tnr - 0x10	
+         pd-yuvp - 0x10	          pd-aoc - 0x10	          pd-aur - 0x10	           pd-bw - 0x10	
+           pd-eh - 0x10	        pd-ispfe - 0x10	          pd-tpu - 0x10	         pd-mif0 - 0x0	
+         pd-mif1 - 0x0	         pd-mif2 - 0x0	         pd-mif3 - 0x0	         pd-misc - 0x0	
+        pd-nocl0 - 0x10	       pd-nocl1a - 0x10	       pd-nocl1b - 0x10	      pd-nocl2aa - 0x10	
+      pd-nocl2ab - 0x10	         pd-hsi0 - 0x10	         pd-hsi1 - 0x10	         pd-hsi2 - 0x10	
+       pd-peric0 - 0x0	       pd-peric1 - 0x0	          pd-s2d - 0x10	
+
+[UP] CUR_SEQ0 - 504525942
+[DOWN] CUR_SEQ0 - DONE
+APSOC_CNT - 86837
+APSOC|MIF_CNT_SLEEP- 96861 | 29081
+APSOC|MIF_CNT_SICD - 0 | 926169139
+CURR_POWERMODE - 959460914
+CPU_STAT - cpu0:on, cpu1:off, cpu2:off, cpu3:off, cpu4:on, cpu5:off, cpu6:off, cpu7:off
+SEQ_STAT - APSOC_SEQ_down, MIF_SEQ_down, CL0_off, CL1_off, CL2_off
+[UP] CUR_SEQ0 - 504525942
+[DOWN] CUR_SEQ0 - DONE
+access_type: CUR_SEQ1 - 1124837296, index: 0
+hotplug_flag - cpu0:out, cpu1:in, cpu2:out, cpu3:in, cpu4:out, cpu5:in, cpu6:out, cpu7:in, 
+MIF REF_COUNT:0
+MIF REQ_MASTER - 
+CURR_POWERMODE - 959460914
+EHLD core status
+Core0:  (unknown b7febba3)
+Core1:  (unknown eefbbf56)
+Core2:  (unknown 527d51f3)
+Core3:  (unknown 87eff1ff)
+Core4:  (unknown 21fcb6ff)
+Core5:  (unknown 7a54f7e8)
+Core6:  (unknown d55d43dd)
+Core7:  (unknown 72e3feb0)
+[   8.672063] [I] [DSS] ***** S2D Info Block ********************************************************
+[   8.672933] [I] [DSS] S2D Magic didn't detect - s2d validity check failed!
+[   8.673472] [I] [DSS] Additional information:
+[   8.673944] [I] [DSS]    S2D status: Not triggered
+[   8.674365] [I] [DSS] *****************************************************************************
+[   8.675043] [I] [DSS] Core reg status and PC:
+[   8.675421] [I] [DSS]        /- Power state  - +:On -:Off
+[   8.675866] [I] [DSS]        |/- Recorded by - P:panic A:arraydump S:s2d _:none
+[   8.676432] [I] [DSS]        ||/- IRQ        - O:enabled X:disabled _:n/a
+[   8.676966] [I] [DSS]        |||/- FIQ       - O:enabled X:disabled _:n/a
+[   8.677497] [I] [DSS] core#  ||||
+[   8.677813] [I] [DSS]   0    -___ N/A
+[   8.678253] [I] [DSS]   1    -___ N/A
+[   8.678670] [I] [DSS]   2    -___ N/A
+[   8.679087] [I] [DSS]   3    -___ N/A
+[   8.679504] [I] [DSS]   4    -___ N/A
+[   8.679922] [I] [DSS]   5    -___ N/A
+[   8.680339] [I] [DSS]   6    -___ N/A
+[   8.680758] [I] [DSS]   7    -___ N/A
+[   8.681180] [LNXDBG] PCSR iteration magic is invalid: fff71d
+APC cpu contexts:
+Core0 is off
+[   8.681939] [I] [DSS] Watchdog or Long Press Power Key Detected.
+[   8.682422] [I] [DSS] Core[0]: Initial policy - cache flush level 0
+[   8.682952] [I] [DSS] Core[1]: Initial policy - cache flush level 0
+[   8.683485] [I] [DSS] Core[2]: Initial policy - cache flush level 0
+[   8.684039] [I] [DSS] Core[3]: Initial policy - cache flush level 0
+[   8.684571] [I] [DSS] Core[4]: Initial policy - cache flush level 0
+[   8.685101] [I] [DSS] Core[5]: Initial policy - cache flush level 0
+[   8.685633] [I] [DSS] Core[6]: Initial policy - cache flush level 0
+[   8.686164] [I] [DSS] Core[7]: Initial policy - cache flush level 0
+[   8.686694] [I] [DSS] Core[0]: Cache flush level changed => 3
+[   8.687496] [I] [DSS] try to get arraydump for cores 0x1
+[   8.688063] [I] [DSS] Array dump response 0x0
+[   8.698613] [E] [DSIM] dsim0 wait phy pll stable
+[   8.716334] [I] [DPU] Succeeded to read panel product id : 0x3580a040
+[   8.716803] [E] [DPU] is_compatible is not defined!
+[   8.717234] [I] [DPU] panel_rev: 0x1000
+[   8.717866] [I] [DSIM] use panel google-staea for dsim0
+[   8.718269] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
+[   8.718804] [I] [DSIM] dsim_probe dsim1+
+[   8.719153] [I] [DSIM] using data lane count(4)
+[   8.719680] [E] [DSIM] dsim1 wait phy pll stable
+[   8.770462] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
+[   8.771021] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
+[   8.771512] [E] [DSIM] dsim fail to get panel operation
+[   8.772050] [E] [DSIM] dsim has error.
+[   8.772346] [E] [DSIM] dsim_probe -: dsim1 probe failed.
+[   8.772748] [I] [DSIM] dsim1 probe was failed
+[   8.773080] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
+[   8.790068] [E] [DSIM] dsim0 wait phy pll stable
+[   8.805679] [I] [DPP] dpp_probe +
+[   8.806009] [I] [DPP] dpp-0's attr is (0x004d0047)
+[   8.806467] [I] [DPP] dpp(0) init resources.
+[   8.806894] [I] [DPP] dpp_probe -: dpp0 is probed successfully
+[   8.807451] [I] [DECON] decon-int: max win6, command mode, hw trigger
+[   8.808050] [I] [DECON] single dsi mode
+[   8.808425] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
+[   8.809061] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
+[   8.809514] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
+[   8.824527] [I] TCPM: port connected
+[   8.954029] [I] [DECON] decon0 registered successfully
+[   9.662852] [E] Discarding ramdump file gsa_sram_key.lst flag 0
+[   9.663274] [E] [GSA] fail to add gsa_sram_key.lst to ramdump sub-file, -8
+[   9.664225] [E] [BL31] Invalid bl31 log reserved region: bypass
+
+[   9.664746] [E] [PBLLOG] Invalid pbl log reserved region: bypass
+
+[   9.665244] [DSS] PSCI Breadcrumbs(v2.0):
+[   9.665627] [DSS] Core0: 00004a0f / 00000000
+[   9.666106] [DSS] Core1: 0000460f / 00000000
+[   9.666588] [DSS] Core2: 0000460f / 00000000
+[   9.667066] [DSS] Core3: 0000460f / 00000000
+[   9.667544] [DSS] Core4: 0000460f / 00000000
+[   9.668023] [DSS] Core5: 0000460f / 00000000
+[   9.668501] [DSS] Core6: 0000460f / 00000000
+[   9.668980] [DSS] Core7: 0000460f / 00000000
+[   9.669460] [LNXDBG] WDT FIQ info:
+[   9.669724] [LNXDBG] core# type    raw-magic   elr
+[   9.670082] [LNXDBG]     0-7   N/A
+[   9.670433] [I] [DSS] linux debug info is not valid
+[   9.670852] [E] [LNXDBG] cdd_param is out of boundary
+[   9.671238] [I] [DSS] Last AVB: avb_ret=ERROR_VERIFICATION
+[   9.671726] [I] [DSS] Last AVB: avb_veritymode=enforcing
+[   9.672211] [I] [DSS] Last AVB: avb_error_parts=dtbo,vendor_boot,vendor_kernel_boot
+RAMDUMP_MSG.txt:
+  reset message: APC Watchdog Early
+  UUID: 429387d8-4043-4850-84f1-37a5e093bb6a
+  last kernel version: N/A
+  aosp kernel version: N/A
+  build: stallion
+  RST_STAT: 0x1 - CLUSTER0_NONCPU_WDTRESET
+  GSA_RESET_STATUS: 0x10 - GSA_INTERMEDIATE_RESET
+  Reboot reason: 0xcbea - APC Watchdog Early
+  Reboot mode: 0x0 - Normal Boot
+[   9.675821] [I] [DSS] -------------------- DSS LOGS END --------------------
+
+Reboot Info:
+  RST_STAT: 0x180000 - PIN_RESET | PO_RESET
+  GSA_RESET_STATUS: 0x1 - GSA_PINRESET
+  Reboot reason: 0xcbea - APC Watchdog Early
+  Reboot mode: 0x0 - Normal Boot
+[   7.756535] [E] [EUSB] failed to get eUSB revision -62
+[   7.756576] [I] [FB] Set EUSB Ref clock auto
+[   7.756656] [I] [DPP] dpp_probe +
+[   7.756691] [I] [DPP] dpp-0's attr is (0x004d0047)
+[   7.756732] [I] [DPP] dpp(0) init resources.
+[   7.756800] [I] [DPP] dpp_probe -: dpp0 is probed successfully
+[   7.756854] [I] [DECON] decon-int: max win6, command mode, hw trigger
+[   7.756906] [I] [DECON] single dsi mode
+[   7.756950] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
+[   7.757062] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
+[   7.757111] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
+[   7.757366] [I] LK build date: Sep 24 2026, time: 07:33:51
+[   7.757409] [I] BL version: stallion-17.0-16433847
+[   7.757449] [I] BL type: official build
+starting app pixel_loader
+[   7.757893] [I] [PXL] sota: empty signature.
+[   7.757931] [I] [PXL] ABL start time (METRICS_BL3): 7520ms
+[   7.757976] [I] [PXL] AB Decision: decrement active slot boot retry
+[   7.758029] [I] [PXL] AB Decisions: 11111111
+[   7.758274] [I] [MAX77759] TCPC BC1.2, type: 1 val:1
+[   7.758636] [I] [PXL] boot voltage threshold=3500mV, battery voltage=4047mV(ret=0)
+[   7.758706] [I] [PXL] bootloader message:
+[   7.759042] [I] [MAX77759] TCPC BC1.2, type: 1 val:1
+[   7.759305] [I] [PXL] boot voltage threshold=3500mV, battery voltage=4047mV(ret=0)
+[   7.762756] [I] TCPM: port connected
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:443: ERROR: dtbo_b: Hash of data does not match digest in descriptor.
+avb_slot_verify.c:443: ERROR: vendor_boot_b: Hash of data does not match digest in descriptor.
+avb_slot_verify.c:443: ERROR: vendor_kernel_boot_b: Hash of data does not match digest in descriptor.
+[   7.899842] [I] [DECON] decon0 registered successfully
+[   7.900692] [I] [AVB] boot_state: 170000:20261205:20261005
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.902083] [I] [AND] using init_boot ramdisk
+[   7.902120] [I] [AND] using vendor_kernel_boot ramdisk
+[   7.902235] [I] [AND] kernel: addr:0xffff0000a0011000, size:119dac7
+[   7.943411] [I] [AND] kernel: total_time:41
+[   7.943479] [I] [AND] vendor kernel ramdisk copy
+[   7.943516] [I] [AND] ramdisk dst addr: 0xffff0000b0000000 src addr: 0xffff0000a9931000 size: 0x34c3cc(3457996)
+[   7.943596] [I] [AND] padding prepended: 0
+[   7.944487] [I] [AND] vendor ramdisk copy
+[   7.944518] [I] [AND] ramdisk dst addr: 0xffff0000b034c3cc src addr: 0xffff0000a5931000 size: 0x40(64)
+[   7.944585] [I] [AND] padding prepended: 4
+[   7.944617] [I] [AND] ramdisk copy
+[   7.944645] [I] [AND] ramdisk dst addr: 0xffff0000b034c410 src addr: 0xffff0000a4011000 size: 0x40(64)
+[   7.944713] [I] [AND] padding prepended: 0
+[   7.944744] [I] [AND] Ramdisk load size with padding: 3458128
+[   7.944967] [I] [DTBO] rev: 09875.00.00
+[   7.945002] [I] [DTBO] rev: 09875.00.01
+[   7.945033] [I] [DTBO] SOC DTB: index:0
+[   7.945075] [I] [DTBO] DTBO match: id 0x61306, rev 0x10000
+[   7.946947] [I] [AND] Debug Policy not merged
+[   7.947728] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
+[   7.949770] [I] [AND] bootmode:
+[   7.949818] [I] [AND] DDR size: 8GiB
+[   7.949850] [I] [AND] DDR Manufacturer: Hynix
+[   7.952924] [E] [GSA] response error 1
+[   7.952967] [E] [AND] failed to get gsa rom patch ver -7
+[   7.953142] [I] [AND] ro.misctrl.16kb_before=0
+[   7.953202] [I] [AND] console is disabled
+[   7.953402] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
+[   7.953468] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
+[   7.954072] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
+[   7.954519] [I] [BOOT] Connector class: /hsi2c@108D0000/max77759tcpc/connector path not found (-1)
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.967256] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d path not found (-1)
+[   7.967494] [I] [FDT] device: /reserved-memory/debug_snapshot/log_array_reset path not found (-1)
+[   7.967723] [I] [FDT] device: /reserved-memory/debug_snapshot/log_kevents path not found (-1)
+[   7.967948] [I] [FDT] device: /reserved-memory/debug_snapshot/log_itmon path not found (-1)
+[   7.968191] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d_extract path not found (-1)
+[   7.968476] [I] [FDT] device: /google,mitigation path not found (-1)
+[   7.971590] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
+[   7.971653] [I] [DPU] panel settings after overriding: google-staea.3580a040@dsim0 null@dsim1
+[   7.988433] [I] [AND] linux,initrd-start: 0xb0000000, linux,initrd-end: 0xb0354451
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+[   8.013974] [E] [AVB] avb slot data invalid
+[   8.014009] [W] [PKVM_PVMFW] failed to get microdroid vendor hashtree digest from avb property, skip appending value
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   8.015270] [W] [PKVM_PVMFW] no avf debug policy, because dpm is NULL
+[  12.427210] [I] [A/B] slot data a: 0x00001a02
+[  12.427247] [I] [A/B] slot data b: 0x00001401
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+[  12.456294] [E] [AVB] avb slot data invalid
+[  12.456330] [E] [RIPCURRENTPRO] fingerprint property not found
+[  12.559367] [I] [UFS] shutdown complete
