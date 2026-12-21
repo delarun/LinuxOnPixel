@@ -1,0 +1,12 @@
+[ 2095.674741] pixel kernel: PM: suspend exit
+[ 2096.425239] pixel kernel: brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac4383-pcie for chip BCM4383/2
+[ 2097.468293] pixel kernel: brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4383/2 wl0: Jul 23 2026 11:40:38 version 20.25.929.120 (g929dded) FWID 01-7
+[ 2158.552342] pixel kernel: brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac4383-pcie for chip BCM4383/2
+[ 2159.520048] pixel kernel: brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4383/2 wl0: Jul 23 2026 11:40:38 version 20.25.929.120 (g929dded) FWID 01-7
+[ 2170.532031] pixel kernel: PM: suspend entry (s2idle)
+[ 2200.647014] pixel kernel: brcmfmac 0000:01:00.0: D3 ACK by shared-memory mailbox after 7503 us
+[ 2200.674858] pixel kernel: PM: suspend exit
+[ 2201.368684] pixel kernel: brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac4383-pcie for chip BCM4383/2
+[ 2202.412143] pixel kernel: brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4383/2 wl0: Jul 23 2026 11:40:38 version 20.25.929.120 (g929dded) FWID 01-7
+[ 2272.859293] pixel kernel: brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac4383-pcie for chip BCM4383/2
+[ 2273.812176] pixel kernel: brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4383/2 wl0: Jul 23 2026 11:40:38 version 20.25.929.120 (g929dded) FWID 01-7

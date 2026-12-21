@@ -1,0 +1,130 @@
+=== Pre-sleep snapshot ===
+Connected to xx:xx:xx:xx:xx:xx (on wlp1s0)
+	SSID: …
+	freq: 5280.0
+	RX: 6164 bytes (20 packets)
+	TX: 2676 bytes (21 packets)
+PRE BAR0_WIN=0x18001000 BAR1_WIN=0x00800000 PMCSR=0x4008
+Arming RTC wakealarm for +30s and suspending (s2idle)...
+rtcwake: assuming RTC uses UTC ...
+rtcwake: wakeup using /dev/rtc0 at Mon Dec 21 17:02:28 2026
+=== Post-sleep snapshot ===
+suspend_stats: success 1 (was 0), fail 0 (was 0)
+pm_wakeup_irq: 56
+POST BAR0_WIN=0x18001000 BAR1_WIN=0x00800000 PMCSR=0x4008
+Not connected.
+=== Kernel log since marker ===
+[ 2065.417841] PM: suspend entry (s2idle)
+[ 2065.484432] printk: Suspending console(s) (use no_console_suspend to debug)
+[ 2066.000347] brcmfmac 0000:01:00.0: D3 ACK by shared-memory mailbox after 7590 us
+[ 2094.603480] exynos-ufshc 13200000.ufs: dme-set: attr-id 0x4021 val 0x1 failed 0 retries
+[ 2094.634923] exynos-ufshc 13200000.ufs: Power mode changed to : FAST series_B G_4 L_2
+[ 2094.635272] brcmfmac 0000:01:00.0: resume step 1/5: bar0=0x18001000 bar1=0x00800000 mbint=0x00000000 flags=0x70050107 mb_ctrlmsg=1
+[ 2094.635295] brcmfmac 0000:01:00.0: resume step 2/5: intmask=0x00000000 shared_addr=0x0085166c (expect 0x0085166c) dtoh_mb=0x10000003 alive=1
+[ 2094.635303] brcmfmac 0000:01:00.0: hot resume
+[ 2094.635345] brcmfmac 0000:01:00.0: resume step 3/5: hostready mode=0 reg=0xa24 val=0x1
+[ 2094.636914] brcmfmac 0000:01:00.0: resume step 4/5: post-hostready mbint=0x00000000 dtoh_mb=0x10000003
+[ 2094.636931] ieee80211 phy2: brcmf_fw_crashed: Firmware has halted or crashed
+[ 2095.469230] brcmfmac 0000:01:00.0: resume step 5/5: hot resume complete (bus_state=1)
+[ 2095.469254] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 
+[ 2095.469388] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: RTE (PCIE-MSGBUF) 20.25.929.120 (g929dded) on BCM4383 r2 @ 29.985/160.501/400.0MHz
+[ 2095.469430] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.004 EL: e6 9970
+[ 2095.469515] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.007 pciemsgbuf0: Broadcom PCIE MSGBUF driver
+[ 2095.469633] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.012 Reclaim section 0: returned 189248 bytes (pre-reclaim: 659848)
+[ 2095.469674] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.012 EL: e6 9970
+[ 2095.469794] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.013 wl0: wlc_attach: Overriding device id: 0x4449 instead of 0x4449
+[ 2095.469958] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.014 wl0 stf = 0x00000000 Is chain changed = 0 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.470070] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.017 Slice0: phy_radio_attach: RF Band Cap: 2G:1 5G:1
+[ 2095.470327] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.307 wl0 stf = 0x0086d6b8 Is chain changed = 1 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.470462] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.343 MALLOC warning: allocations are persistent by default in attach phase!
+[ 2095.470602] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.365 wl0: Broadcom BCM4383 802.11 Wireless Controller 20.25.929.120 (g929dded)
+[ 2095.470645] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.366 EL: e6 9970
+[ 2095.470768] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.366 wl1: wlc_attach: Overriding device id: 0x4449 instead of 0x4449
+[ 2095.470938] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.367 wl1 stf = 0x00000000 Is chain changed = 0 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.471042] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.370 Slice1: phy_radio_attach: RF Band Cap: 2G:1 5G:0
+[ 2095.471209] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.659 wl1 stf = 0x0083146c Is chain changed = 1 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.471344] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.659 wl1:wlc_sdb_modesw_update_gci_register: Setting phy mode 33 to_mode 1
+[ 2095.471511] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.694 wl0 stf = 0x0086d6b8 Is chain changed = 1 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.471644] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.694 wl0:wlc_sdb_modesw_update_gci_register: Setting phy mode 33 to_mode 1
+[ 2095.471810] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.694 wl1 stf = 0x0083146c Is chain changed = 0 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.472764] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.694 wl1:wlc_sdb_modesw_update_gci_register: Setting phy mode 33 to_mode 1
+[ 2095.472896] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.704 wl1: Broadcom BCM4383 802.11 Wireless Controller 20.25.929.120 (g929dded)
+[ 2095.472963] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.712 TCAM: 1024 used: 496 exceed:0
+[ 2095.473113] PM: suspend exit
+[ 2095.473158] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.712 Reclaim section 1: returned 273868 bytes (pre-reclaim: 467528)
+[ 2095.473247] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.719 SPLITRX_MODE: 4 tcmsegsize 0 d11rxoffset 0
+[ 2095.473314] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.719 Firmware boot took 734549 us
+[ 2095.473374] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000000.719 ThreadX v5.6 initialized
+[ 2095.473505] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000001.149 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 12
+[ 2095.473674] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000001.156 wl0 stf = 0x0086d6b8 Is chain changed = 1 to chain = 3 rsdb_mode_pend = 0 is associated = 0
+[ 2095.473803] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000001.156 wl0:wlc_sdb_modesw_update_gci_register: Setting phy mode 0 to_mode 0
+[ 2095.473933] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000001.180 wl1 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at -1
+[ 2095.474055] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000002.151 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 2
+[ 2095.474181] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000003.154 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 2
+[ 2095.474344] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000003.388 wl0 stf = 0x0086d6b8 Is chain changed = 1 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.474474] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000003.388 wl0:wlc_sdb_modesw_update_gci_register: Setting phy mode 33 to_mode 1
+[ 2095.474571] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000003.391 KM PMK delete list. db obj 0x0x008eeeec cfg idx 2
+[ 2095.474737] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000003.426 wl1 stf = 0x0083146c Is chain changed = 0 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.474863] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000003.426 wl1:wlc_sdb_modesw_update_gci_register: Setting phy mode 33 to_mode 1
+[ 2095.474990] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000003.462 wl1 wlc_sdb_check_and_do_nonrsdb_switch from wl1 status 0 skip_at 5
+[ 2095.475113] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000004.155 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 5
+[ 2095.475240] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000004.463 wl1 wlc_sdb_check_and_do_nonrsdb_switch from wl1 status 0 skip_at 5
+[ 2095.475368] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000005.156 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 5
+[ 2095.475498] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000006.157 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 5
+[ 2095.475628] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000007.164 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 5
+[ 2095.475795] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000007.654 wl0 stf = 0x0086d6b8 Is chain changed = 1 to chain = 3 rsdb_mode_pend = 0 is associated = 0
+[ 2095.475926] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000007.654 wl0:wlc_sdb_modesw_update_gci_register: Setting phy mode 0 to_mode 0
+[ 2095.476027] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000007.656 KM PMK delete list. db obj 0x0x008eeeec cfg idx 2
+[ 2095.476159] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000007.679 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at -1
+[ 2095.476287] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000008.168 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 2
+[ 2095.476367] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000008.648 EAP pkt transmitted and ack received
+[ 2095.476449] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000008.653 EAP pkt transmitted and ack received
+[ 2095.476577] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000009.193 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 2
+[ 2095.476706] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000010.217 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 2
+[ 2095.476875] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000010.589 wl0: init random key value: 9A5769ED4509AC15778EA441868408BD43EDFD7DBFE2DB590F987492A6018223
+[ 2095.481354] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000010.589 wl0: init random key value: 99348BBD2EAAE89B06C1421F06BA08879685A3795D104DEA0D33CE23E246701A
+[ 2095.481522] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.122 wl0 stf = 0x0086d6b8 Is chain changed = 1 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.481650] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.122 wl0:wlc_sdb_modesw_update_gci_register: Setting phy mode 33 to_mode 1
+[ 2095.481746] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.125 KM PMK delete list. db obj 0x0x008eeeec cfg idx 2
+[ 2095.481901] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.161 wl1 stf = 0x0083146c Is chain changed = 0 to chain = 1 rsdb_mode_pend = 0 is associated = 0
+[ 2095.482029] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.161 wl1:wlc_sdb_modesw_update_gci_register: Setting phy mode 33 to_mode 1
+[ 2095.482155] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.197 wl1 wlc_sdb_check_and_do_nonrsdb_switch from wl1 status 0 skip_at 5
+[ 2095.482280] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.218 wl0 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at 5
+[ 2095.482438] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.726 wl0 stf = 0x0086d6b8 Is chain changed = 1 to chain = 3 rsdb_mode_pend = 0 is associated = 0
+[ 2095.482564] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.726 wl0:wlc_sdb_modesw_update_gci_register: Setting phy mode 0 to_mode 0
+[ 2095.482662] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.729 KM PMK delete list. db obj 0x0x008eeeec cfg idx 2
+[ 2095.482789] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000011.752 wl1 wlc_sdb_check_and_do_nonrsdb_switch from wl0 status 0 skip_at -1
+[ 2095.482929] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 err check: core 0x18106000, error 1, axi id 0xc000c, addr(0x00000000:18001ffc)
+[ 2095.482974] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 AXI slave error
+[ 2095.483015] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 	CoreID: 135
+[ 2095.483171] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 	 errlog: lo 0x18001ffc, hi 0x00000000, id 0x000c000c, flags 0x01111100, status 0x00000001
+[ 2095.483312] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 err check: core 0x1813a000, error 1, axi id 0x10001, addr(0x00000000:18001ffc)
+[ 2095.483358] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 AXI slave error
+[ 2095.483398] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 	CoreID: 31
+[ 2095.483559] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 	 errlog: lo 0x18001ffc, hi 0x00000000, id 0x00010001, flags 0x01111100, status 0x00000001
+[ 2095.483672] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 Cleared above axi error happened from last instance logged!
+[ 2095.483723] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 THREADX TRAP INFO:
+[ 2095.483820] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 Thread: main_thread(ID:0x54485244) run cnt:1031
+[ 2095.483958] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 Thread: Stack:0x008f7f1c Start Addr:0x008f6000 End Addr:0x008f7ffb Size:8188
+[ 2095.484026] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 Thread: Entry func:0x0072c88d
+[ 2095.484086] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 Thread: Timer:0x007a2ae4
+[ 2095.484109] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 
+[ 2095.484216] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: TRAP 4(8f7e20): pc 72c6fa, lr 72b877, sp 8f7e78, cpsr 1d3, spsr f3
+[ 2095.484269] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462   dfsr 1c06, dfar 0
+[ 2095.484392] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462   r0 13, r1 0, r2 8bdc54, r3 6e0250, r4 6e0254, r5 13, r6 471d6d
+[ 2095.484487] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462   r7 e0, r8 9ee0, r9 28, r10 28, r11 1c06, r12 0
+[ 2095.484510] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 
+[ 2095.484541] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: FWID 01-76b9bab7
+[ 2095.484567] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: flags 70050107
+[ 2095.484683] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462   srpwr: 0x00070600 clk:0x20b0040 pmu:0x1603e 0x1e0e099f 0x0
+[ 2095.484707] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.462 
+[ 2095.484874] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 
+[ 2095.485950] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.463 initing the fatal buf block: 0x00778380(157247)
+[ 2095.486011] brcmfmac 0000:01:00.0: brcmf_pcie_bus_console_read: CONSOLE: 000012.484 RO overwritten 0x00427c7b
+[ 2096.242030] brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac4383-pcie for chip BCM4383/2
+[ 2097.278256] brcmfmac: brcmf_c_process_txcap_blob: TxCap blob found, loading
+[ 2097.287027] brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4383/2 wl0: Jul 23 2026 11:40:38 version 20.25.929.120 (g929dded) FWID 01-76b9bab7
+[ 2097.524111] brcmfmac 0000:01:00.0 wlp1s0: renamed from wlan0
+[ 2099.817442] ieee80211 phy2: brcmf_p2p_create_p2pdev: timeout occurred
+[ 2099.817467] ieee80211 phy2: brcmf_cfg80211_add_iface: add iface p2p-dev-wlp1s0 type 10 failed: err=-5
+=== Restoring Stage A temporary settings ===
