@@ -1,0 +1,45 @@
+--- a/drivers/ufs/host/ufs-exynos.c
++++ b/drivers/ufs/host/ufs-exynos.c
+@@ -77,6 +77,22 @@
+ #define CLK_CTRL_EN_MASK	(REFCLK_CTRL_EN |\
+ 				 UNIPRO_PCLK_CTRL_EN |\
+ 				 UNIPRO_MCLK_CTRL_EN)
++/*
++ * Google's GPL ufs-exynos (zuma, android16) enables all clock-stop controls
++ * after link startup: also FMP dynamic clock gating, the M-PHY APB clock stop
++ * and the reference-clock-out stop. Without them the HSI2 power domain never
++ * accepts the final clock-stop request of system sleep (APM "pdn_err 27").
++ * Opt-in: stock_clkstop_en=1.
++ */
++#define UFSP_DRCG_EN		BIT(8)
++#define MPHY_APBCLK_CTRL_EN	BIT(10)
++#define REFCLKOUT_CTRL_EN	BIT(11)
++#define CLK_CTRL_EN_STOCK_EXTRA	(UFSP_DRCG_EN | MPHY_APBCLK_CTRL_EN | REFCLKOUT_CTRL_EN)
++
++static bool stock_clkstop_en;
++module_param(stock_clkstop_en, bool, 0644);
++MODULE_PARM_DESC(stock_clkstop_en,
++		 "Also enable FMP DRCG, M-PHY APB and refclk-out clock-stop control as Google's driver (default off)");
+ 
+ #define HCI_IOP_ACG_DISABLE	0x100
+ #define HCI_IOP_ACG_DISABLE_EN	BIT(0)
+@@ -574,12 +590,17 @@
+ 	u32 ctrl = hci_readl(ufs, HCI_CLKSTOP_CTRL);
+ 	u32 misc = hci_readl(ufs, HCI_MISC);
+ 
++	u32 en_mask = CLK_CTRL_EN_MASK;
++
++	if (READ_ONCE(stock_clkstop_en))
++		en_mask |= CLK_CTRL_EN_STOCK_EXTRA;
++
+ 	if (en) {
+-		hci_writel(ufs, misc | CLK_CTRL_EN_MASK, HCI_MISC);
++		hci_writel(ufs, misc | en_mask, HCI_MISC);
+ 		hci_writel(ufs, ctrl | CLK_STOP_MASK, HCI_CLKSTOP_CTRL);
+ 	} else {
+ 		hci_writel(ufs, ctrl & ~CLK_STOP_MASK, HCI_CLKSTOP_CTRL);
+-		hci_writel(ufs, misc & ~CLK_CTRL_EN_MASK, HCI_MISC);
++		hci_writel(ufs, misc & ~(CLK_CTRL_EN_MASK | CLK_CTRL_EN_STOCK_EXTRA), HCI_MISC);
+ 	}
+ }
+ 

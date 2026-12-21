@@ -1,39 +1,43 @@
-From 139d3046c80fdd683005345531509ffb09fd5e74 Mon Sep 17 00:00:00 2001
+From 124a05e9f81655000563ee3e3952b58b13713916 Mon Sep 17 00:00:00 2001
 From: LinuxOnPixel <linuxonpixel@localhost>
-Date: Mon, 21 Dec 2026 21:12:24 +0400
-Subject: [PATCH 1/3] wifi: brcmfmac: pcie: opt-in D3-entry fixes, host_cap,
- and step diagnostics
+Date: Mon, 21 Dec 2026 22:31:34 +0400
+Subject: [PATCH] wifi: brcmfmac: pcie: opt-in D3-entry fixes, host_cap, srpwr,
+ and wake-from-D3
 
-BCM4383 on Pixel 10a trapped during D3 entry with AXI slave error at
-0x18001ffc and dtoh_mb=0x10000003 (D3_ACK | DS_ENTER_REQ | FWHALT).
-On shared version 7 (flags=0x70050107: HOSTRDY | NO_OOB_DW | INBAND_DS),
-brcmfmac never calls brcmf_pcie_set_host_cap() (leaving DS enabled),
-unconditionally answers DS_ENTER_REQ with an H2D control-ring DS_ACK
-after D3_INFORM, runs rx_process/console_read after D3_ACK, and touches
-BAR0 mailboxint after D3_ACK.
+BCM4383 on Pixel 10a trapped during D3 entry without host_cap (AXI slave
+error at 0x18001ffc, dtoh_mb=0x10000003). With pcie_set_host_cap=1,
+firmware enters D3 cleanly (control-msg D3 ACK in ~7 ms, no DS_ENTER_REQ,
+no FWHALT) and powers down its DMN1_ARMBP (ARM/TCM) domain while keeping
+the always-on PCIE2 core alive (intmask=0x390083c0 on resume).
+
+Reading BAR1/TCM after D3 ACK or before waking DMN1_ARMBP on resume
+causes a ~580 ms PCIe completion timeout / CmpltAbrt returning 0xffffffff,
+which caused a false alive=0 fallback and wedged post-FLR firmware boot
+because brcmf_pcie_srpwr_domains() did not cover BCM4383 (0x4449).
 
 Add opt-in module parameters (all disabled by default so stock behaviour
 is preserved):
   - pcie_set_host_cap: advertise HOSTCAP_H2D_ENABLE_HOSTRDY |
-    DS_NO_OOB_DW | UR_FW_NO_TRAP and skip legacy ringupd (which overlaps
-    host_scb_addr on shared version 7).
-  - pcie_d3_clean: bcmdhd-style D3 entry (skip DS_ACK during D3, mask
-    and clear IRQ inside D3_ACK handling, no BAR0/ring/console access
-    after D3_ACK).
-  - pcie_d3_ds_mode: 0=default, 1=TCM-only DS_ACK, 2=D3_INFORM|ACK_NOINT.
-  - pcie_d3_diag: log d3 step 1/4..4/4 with htod_mb/dtoh_mb right after
-    ACK and 20 ms later to pinpoint when FWHALT appears.
-  - pcie_hot_resume, pcie_hostready_mode, pcie_no_d3: opt-in hot resume
-    and hostready diagnostics/modes.
+    DS_NO_OOB_DW | UR_FW_NO_TRAP, switch non-DAR reginfo (0x140/0x144),
+    and use bcmdhd non-DAR DB1 (0x2144 = 0x12345678) for hostready.
+  - pcie_srpwr: 0=off, 1=request DMN1_ARMBP + DAR_POWERCTL + BAR_COHERENT
+    on probe/FLR/resume and release DMN1_ARMBP after D3 ACK, 2=request
+    and keep DMN1_ARMBP held across D3.
+  - pcie_db7_trap: allow DB7 quiesce trap on BCM4383 remove if flags2
+    advertises TRAP_ON_HOST_DB7.
+  - pcie_d3_clean, pcie_d3_ds_mode, pcie_d3_diag (BAR0-only after ACK).
+  - pcie_hot_resume: check BAR0 intmask/POWERCTL before touching TCM,
+    wake DMN1_ARMBP + ring hostready DB1 before TCM reads.
+  - pcie_hostready_mode, pcie_no_d3.
 ---
- .../broadcom/brcm80211/brcmfmac/pcie.c        | 303 ++++++++++++++++--
- 1 file changed, 282 insertions(+), 21 deletions(-)
+ .../broadcom/brcm80211/brcmfmac/pcie.c        | 492 ++++++++++++++++--
+ 1 file changed, 463 insertions(+), 29 deletions(-)
 
 diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
-index 976a343..8fdf2ae 100644
+index 976a343..5658bd6 100644
 --- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
-@@ -49,6 +49,41 @@
+@@ -49,6 +49,51 @@
  #include "core.h"
  #include "common.h"
  
@@ -72,10 +76,20 @@ index 976a343..8fdf2ae 100644
 +MODULE_PARM_DESC(pcie_no_d3,
 +		 "Keep PCIe endpoint in D0 across suspend while still sending firmware D3 inform (default false)");
 +
++static unsigned int brcmf_pcie_srpwr;
++module_param_named(pcie_srpwr, brcmf_pcie_srpwr, uint, 0644);
++MODULE_PARM_DESC(pcie_srpwr,
++		 "BCM4383 srpwr (DMN1_ARMBP + DAR_POWERCTL + BAR_COHERENT): 0=stock off, 1=request on probe/reset/resume and release on D3 enter, 2=request and keep across D3 (default 0)");
++
++static bool brcmf_pcie_db7_trap_en;
++module_param_named(pcie_db7_trap, brcmf_pcie_db7_trap_en, bool, 0644);
++MODULE_PARM_DESC(pcie_db7_trap,
++		 "Allow DB7 firmware quiesce trap on BCM4383 remove if flags2 advertises TRAP_ON_HOST_DB7 (default false)");
++
  
  enum brcmf_pcie_state {
  	BRCMFMAC_PCIE_STATE_DOWN,
-@@ -319,6 +354,7 @@ static const struct brcmf_firmware_mapping brcmf_pcie_fwnames[] = {
+@@ -319,6 +364,7 @@ static const struct brcmf_firmware_mapping brcmf_pcie_fwnames[] = {
  #define BRCMF_H2D_HOST_DS_ACK			0x00000002
  #define BRCMF_H2D_HOST_D0_INFORM_IN_USE		0x00000008
  #define BRCMF_H2D_HOST_D0_INFORM		0x00000010
@@ -83,7 +97,7 @@ index 976a343..8fdf2ae 100644
  
  #define BRCMF_PCIE_MBDATA_TIMEOUT		msecs_to_jiffies(2000)
  
-@@ -384,6 +420,9 @@ struct brcmf_otp_params {
+@@ -384,6 +430,9 @@ struct brcmf_otp_params {
  
  struct brcmf_pciedev_info {
  	bool restricted_dma;
@@ -93,7 +107,54 @@ index 976a343..8fdf2ae 100644
  	enum brcmf_pcie_state state;
  	bool in_irq;
  	struct pci_dev *pdev;
-@@ -1166,19 +1205,40 @@ brcmf_pcie_send_mb_data(struct brcmf_pciedev_info *devinfo, u32 htod_mb_data)
+@@ -873,6 +922,12 @@ static bool brcmf_pcie_is_4389_family(struct brcmf_pciedev_info *devinfo)
+ static u32 brcmf_pcie_srpwr_domains(struct brcmf_pciedev_info *devinfo)
+ {
+ 	switch (devinfo->pdev->device) {
++	case BRCM_PCIE_4383_DEVICE_ID:
++		/*
++		 * Opt-in BCM4383 multi-backplane power domain control
++		 * (matches bcmdhd MULTIBP_ENAB: DMN1_ARMBP only, DMN0 is HW).
++		 */
++		return brcmf_pcie_srpwr ? BRCMF_PCIE_SRPWR_DMN1_ARMBP : 0;
+ 	case BRCM_PCIE_4389_DEVICE_ID:
+ 		return BRCMF_PCIE_SRPWR_DMN_ALL;
+ 	case BRCM_PCIE_4398_DEVICE_ID:
+@@ -923,9 +978,30 @@ static void brcmf_pcie_srpwr_request(struct brcmf_pciedev_info *devinfo)
+ 	 * DAR copy of the register, or it fails to boot from cold.
+ 	 */
+ 	val = brcmf_pcie_read_reg32(devinfo, dar);
+-	req = BRCMF_PCIE_SRPWR_DMN1_ARMBP << BRCMF_PCIE_SRPWR_REQON_SHIFT;
+-	if ((val & req) != req)
+-		brcmf_pcie_write_reg32(devinfo, dar, val | req);
++	if (val != 0xffffffff) {
++		req = BRCMF_PCIE_SRPWR_DMN1_ARMBP <<
++		      BRCMF_PCIE_SRPWR_REQON_SHIFT;
++		if ((val & req) != req)
++			brcmf_pcie_write_reg32(devinfo, dar, val | req);
++	}
++}
++
++static void brcmf_pcie_srpwr_release(struct brcmf_pciedev_info *devinfo)
++{
++	u32 reg = BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++		  BRCMF_PCIE_PCIE2REG_POWERCTL;
++	u32 req = brcmf_pcie_srpwr_domains(devinfo) <<
++		  BRCMF_PCIE_SRPWR_REQON_SHIFT;
++	u32 val;
++
++	if (!brcmf_pcie_has_srpwr(devinfo))
++		return;
++
++	val = brcmf_pcie_read_reg32(devinfo, reg);
++	if (val == 0xffffffff)
++		return;
++	if (val & req)
++		brcmf_pcie_write_reg32(devinfo, reg, val & ~req);
+ }
+ 
+ /* The ARM CA7 needs host accesses through the BARs to be coherent. */
+@@ -1166,19 +1242,40 @@ brcmf_pcie_send_mb_data(struct brcmf_pciedev_info *devinfo, u32 htod_mb_data)
  }
  
  
@@ -136,7 +197,7 @@ index 976a343..8fdf2ae 100644
  		devinfo->d3_ack_via = in_ring ? "control message" :
  				      "shared-memory mailbox";
  		if (in_ring) {
-@@ -1190,6 +1250,15 @@ static void brcmf_pcie_process_mb_data(struct brcmf_pciedev_info *devinfo,
+@@ -1190,6 +1287,15 @@ static void brcmf_pcie_process_mb_data(struct brcmf_pciedev_info *devinfo,
  			 */
  			devinfo->d3_ack_pending = true;
  		} else {
@@ -152,7 +213,7 @@ index 976a343..8fdf2ae 100644
  			WRITE_ONCE(devinfo->mbdata_completed, true);
  			wake_up(&devinfo->mbdata_resp_wait);
  		}
-@@ -1336,13 +1405,16 @@ brcmf_pcie_early_hostready(struct brcmf_pciedev_info *devinfo)
+@@ -1336,13 +1442,22 @@ brcmf_pcie_early_hostready(struct brcmf_pciedev_info *devinfo)
  static void brcmf_pcie_hostready(struct brcmf_pciedev_info *devinfo)
  {
  	if (devinfo->shared.flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1) {
@@ -166,17 +227,23 @@ index 976a343..8fdf2ae 100644
 +		u32 reg = devinfo->reginfo->h2d_mailbox_1;
 +		u32 val = brcmf_pcie_is_4389_family(devinfo) ? 0x12345678 : 1;
 +
-+		if (brcmf_pcie_hostready_mode == 1) {
-+			reg = BRCMF_PCIE_PCIE2REG_H2D_MAILBOX_1;
++		if (brcmf_pcie_hostready_mode == 1 ||
++		    (brcmf_pcie_set_host_cap_en &&
++		     brcmf_pcie_hostready_mode == 0)) {
++			/*
++			 * Matches bcmdhd dhd_bus_hostready(): always write
++			 * 0x12345678 to non-DAR DB1 (PCIE2 enum + 0x144).
++			 */
++			reg = BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++			      BRCMF_PCIE_PCIE2REG_H2D_MAILBOX_1;
 +			val = 0x12345678;
 +		}
 +		brcmf_dbg(PCIE, "host ready on 0x%x val 0x%x\n", reg, val);
-+		/* bcmdhd dhd_bus_hostready() writes 0x12345678 to non-DAR DB1 */
 +		brcmf_pcie_write_reg32(devinfo, reg, val);
  	}
  }
  
-@@ -1374,6 +1446,14 @@ static void brcmf_pcie_rx_process(struct brcmf_pciedev_info *devinfo)
+@@ -1374,6 +1489,14 @@ static void brcmf_pcie_rx_process(struct brcmf_pciedev_info *devinfo)
  	 */
  	if (devinfo->d3_ack_pending) {
  		devinfo->d3_ack_pending = false;
@@ -191,7 +258,7 @@ index 976a343..8fdf2ae 100644
  		WRITE_ONCE(devinfo->mbdata_completed, true);
  		wake_up(&devinfo->mbdata_resp_wait);
  	}
-@@ -1454,7 +1534,8 @@ static irqreturn_t brcmf_pcie_isr_thread(int irq, void *arg)
+@@ -1454,7 +1577,8 @@ static irqreturn_t brcmf_pcie_isr_thread(int irq, void *arg)
  			}
  		}
  	}
@@ -201,7 +268,7 @@ index 976a343..8fdf2ae 100644
  	if (devinfo->state == BRCMFMAC_PCIE_STATE_UP)
  		brcmf_pcie_intr_enable(devinfo);
  	brcmf_pcie_kick_poll(devinfo);
-@@ -2018,8 +2099,9 @@ static int brcmf_pcie_init_scratchbuffers(struct brcmf_pciedev_info *devinfo)
+@@ -2018,8 +2142,9 @@ static int brcmf_pcie_init_scratchbuffers(struct brcmf_pciedev_info *devinfo)
  	       BRCMF_SHARED_DMA_SCRATCH_LEN_OFFSET;
  	brcmf_pcie_write_tcm32(devinfo, addr, BRCMF_DMA_D2H_SCRATCH_BUF_LEN);
  
@@ -213,7 +280,7 @@ index 976a343..8fdf2ae 100644
  		if (devinfo->shared.version == BRCMF_PCIE_SHARED_VERSION_9) {
  			addr = devinfo->shared.tcm_base_address +
  			       BRCMF_SHARED_AGGR_HOST_CAP_OFFSET;
-@@ -2027,6 +2109,14 @@ static int brcmf_pcie_init_scratchbuffers(struct brcmf_pciedev_info *devinfo)
+@@ -2027,6 +2152,14 @@ static int brcmf_pcie_init_scratchbuffers(struct brcmf_pciedev_info *devinfo)
  						  sizeof(aggr_cap));
  		}
  		brcmf_pcie_set_host_cap(devinfo);
@@ -228,7 +295,7 @@ index 976a343..8fdf2ae 100644
  		return 0;
  	}
  
-@@ -2179,6 +2269,8 @@ static int brcmf_pcie_reset(struct device *dev)
+@@ -2179,6 +2312,8 @@ static int brcmf_pcie_reset(struct device *dev)
  	 * sets it UP again.
  	 */
  	devinfo->state = BRCMFMAC_PCIE_STATE_DOWN;
@@ -237,7 +304,49 @@ index 976a343..8fdf2ae 100644
  	brcmf_pcie_fwcon_timer(devinfo, false);
  	brcmf_pcie_intr_disable(devinfo);
  	if (devinfo->irq_allocated)
-@@ -3333,6 +3425,10 @@ brcmf_pcie_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+@@ -2305,10 +2440,11 @@ brcmf_pcie_init_share_ram_info(struct brcmf_pciedev_info *devinfo,
+ 
+ 	/* Broadcom's driver rings the DAR doorbells only when the firmware
+ 	 * offers them, and the core's own H2D mailbox registers otherwise.
+-	 * The BCM4389 firmware does not, and ignores the DAR doorbells.
++	 * The BCM4389 (and BCM4383) firmware does not, and ignores DAR DBs.
+ 	 */
+ 	if (devinfo->reginfo == &brcmf_reginfo_64 &&
+-	    brcmf_pcie_early_hostready(devinfo) &&
++	    (brcmf_pcie_early_hostready(devinfo) ||
++	     brcmf_pcie_set_host_cap_en) &&
+ 	    !(shared->flags & BRCMF_PCIE_SHARED_DAR)) {
+ 		devinfo->reginfo = &brcmf_reginfo_64_nodar;
+ 		brcmf_dbg(PCIE, "no DAR: doorbells at 0x%x/0x%x\n",
+@@ -2403,11 +2539,25 @@ brcmf_pcie_provide_random_bytes(struct brcmf_pciedev_info *devinfo, u32 address)
+ static void brcmf_pcie_db7_trap(struct brcmf_pciedev_info *devinfo)
+ {
+ 	u32 flags2;
++	u32 pwrctl;
++	bool allow_db7 = (devinfo->pdev->device == BRCM_PCIE_4398_DEVICE_ID) ||
++			 (brcmf_pcie_db7_trap_en &&
++			  devinfo->pdev->device == BRCM_PCIE_4383_DEVICE_ID);
+ 
+-	if (devinfo->pdev->device != BRCM_PCIE_4398_DEVICE_ID ||
+-	    !devinfo->shared.tcm_base_address)
++	if (!allow_db7 || !devinfo->shared.tcm_base_address)
+ 		return;
+ 
++	if (devinfo->pdev->device == BRCM_PCIE_4383_DEVICE_ID) {
++		brcmf_pcie_srpwr_request(devinfo);
++		pwrctl = brcmf_pcie_read_reg32(devinfo,
++					       BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++					       BRCMF_PCIE_PCIE2REG_POWERCTL);
++		if (pwrctl == 0xffffffff ||
++		    !(pwrctl & (BRCMF_PCIE_SRPWR_DMN1_ARMBP <<
++				BRCMF_PCIE_SRPWR_STATUS_SHIFT)))
++			return;
++	}
++
+ 	flags2 = brcmf_pcie_read_tcm32(devinfo,
+ 				       devinfo->shared.tcm_base_address +
+ 				       BRCMF_SHARED_FLAGS2_OFFSET);
+@@ -3333,6 +3483,10 @@ brcmf_pcie_probe(struct pci_dev *pdev, const struct pci_device_id *id)
  		return ret;
  
  	devinfo->pdev = pdev;
@@ -248,7 +357,7 @@ index 976a343..8fdf2ae 100644
  	devinfo->restricted_dma =
  		of_property_read_bool(pdev->dev.of_node, "brcm,requires-restricted-dma");
  	spin_lock_init(&devinfo->tcm_lock);
-@@ -3506,6 +3602,8 @@ brcmf_pcie_remove(struct pci_dev *pdev)
+@@ -3506,6 +3660,8 @@ brcmf_pcie_remove(struct pci_dev *pdev)
  	if (devinfo->settings)
  		brcmf_release_module_param(devinfo->settings);
  
@@ -257,7 +366,7 @@ index 976a343..8fdf2ae 100644
  	kfree(devinfo);
  	dev_set_drvdata(&pdev->dev, NULL);
  }
-@@ -3525,6 +3623,8 @@ static bool brcmf_pcie_wait_d3_ack(struct brcmf_pciedev_info *devinfo)
+@@ -3525,6 +3681,8 @@ static bool brcmf_pcie_wait_d3_ack(struct brcmf_pciedev_info *devinfo)
  
  	do {
  		brcmf_pcie_handle_mb_data(devinfo);
@@ -266,7 +375,7 @@ index 976a343..8fdf2ae 100644
  		brcmf_pcie_rx_process(devinfo);
  		if (wait_event_timeout(devinfo->mbdata_resp_wait,
  				       READ_ONCE(devinfo->mbdata_completed),
-@@ -3539,6 +3639,7 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+@@ -3539,6 +3697,7 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
  {
  	struct brcmf_pciedev_info *devinfo;
  	struct brcmf_bus *bus;
@@ -274,7 +383,7 @@ index 976a343..8fdf2ae 100644
  	ktime_t start;
  	int err;
  
-@@ -3550,12 +3651,34 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+@@ -3550,12 +3709,41 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
  	brcmf_pcie_fwcon_timer(devinfo, false);
  	brcmf_bus_change_state(bus, BRCMF_BUS_DOWN);
  
@@ -289,10 +398,17 @@ index 976a343..8fdf2ae 100644
 +			   brcmf_pcie_read_tcm32(devinfo,
 +						 devinfo->shared.tcm_base_address +
 +						 BRCMF_SHARED_HOST_CAP_OFFSET) : 0;
-+		dev_info(dev, "d3 step 1/4 pre-inform: htod_mb=0x%08x dtoh_mb=0x%08x mbint=0x%08x host_cap=0x%08x clean=%d ds_mode=%u\n",
++		u32 pwrctl = brcmf_pcie_read_reg32(devinfo,
++						   BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++						   BRCMF_PCIE_PCIE2REG_POWERCTL);
++		u32 darpwr = brcmf_pcie_read_reg32(devinfo,
++						   BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++						   BRCMF_PCIE_64_PCIE2REG_DAR_POWERCTL);
++		dev_info(dev, "d3 step 1/4 pre-inform: htod_mb=0x%08x dtoh_mb=0x%08x mbint=0x%08x host_cap=0x%08x pwrctl=0x%08x dar_pwrctl=0x%08x clean=%d srpwr=%u\n",
 +			 htod, dtoh,
 +			 brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->mailboxint),
-+			 hcap, brcmf_pcie_d3_clean, brcmf_pcie_d3_ds_mode);
++			 hcap, pwrctl, darpwr,
++			 brcmf_pcie_d3_clean, brcmf_pcie_srpwr);
 +	}
 +
  	WRITE_ONCE(devinfo->mbdata_completed, false);
@@ -310,7 +426,7 @@ index 976a343..8fdf2ae 100644
  		brcmf_err(bus, "Failed to send D3 inform: %d\n", err);
  		brcmf_bus_change_state(bus, BRCMF_BUS_UP);
  		brcmf_pcie_fwcon_timer(devinfo, true);
-@@ -3563,6 +3686,7 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+@@ -3563,6 +3751,7 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
  	}
  
  	if (!brcmf_pcie_wait_d3_ack(devinfo)) {
@@ -318,26 +434,38 @@ index 976a343..8fdf2ae 100644
  		brcmf_err(bus, "Timeout on response for entering D3 substate (%lld ms, mailboxint 0x%08x)\n",
  			  ktime_ms_delta(ktime_get(), start),
  			  brcmf_pcie_read_reg32(devinfo,
-@@ -3584,6 +3708,18 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+@@ -3584,6 +3773,30 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
  	dev_dbg(dev, "D3 ACK by %s after %lld us\n", devinfo->d3_ack_via,
  		ktime_us_delta(ktime_get(), start));
  
 +	if (brcmf_pcie_d3_diag) {
-+		u32 htod = devinfo->shared.htod_mb_data_addr ?
-+			   brcmf_pcie_read_tcm32(devinfo,
-+						 devinfo->shared.htod_mb_data_addr) : 0;
-+		u32 dtoh = devinfo->shared.dtoh_mb_data_addr ?
-+			   brcmf_pcie_read_tcm32(devinfo,
-+						 devinfo->shared.dtoh_mb_data_addr) : 0;
-+		dev_info(dev, "d3 step 2/4 post-ack: via=%s us=%lld raw_mb=0x%08x htod_mb=0x%08x dtoh_mb=0x%08x\n",
++		u32 pwrctl = brcmf_pcie_read_reg32(devinfo,
++						   BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++						   BRCMF_PCIE_PCIE2REG_POWERCTL);
++		u32 htod = 0, dtoh = 0;
++
++		/*
++		 * Only read TCM post-ack if DMN1_ARMBP is still powered up and
++		 * host_cap is not active (with host_cap, FW powers DMN1 down
++		 * right after D3_ACK; touching TCM faults with CmpltAbrt).
++		 */
++		if (!brcmf_pcie_set_host_cap_en && !brcmf_pcie_d3_clean) {
++			if (devinfo->shared.htod_mb_data_addr)
++				htod = brcmf_pcie_read_tcm32(devinfo,
++							     devinfo->shared.htod_mb_data_addr);
++			if (devinfo->shared.dtoh_mb_data_addr)
++				dtoh = brcmf_pcie_read_tcm32(devinfo,
++							     devinfo->shared.dtoh_mb_data_addr);
++		}
++		dev_info(dev, "d3 step 2/4 post-ack: via=%s us=%lld raw_mb=0x%08x pwrctl=0x%08x htod_mb=0x%08x dtoh_mb=0x%08x\n",
 +			 devinfo->d3_ack_via, ktime_us_delta(ktime_get(), start),
-+			 devinfo->d3_ack_raw_mb, htod, dtoh);
++			 devinfo->d3_ack_raw_mb, pwrctl, htod, dtoh);
 +	}
 +
  	devinfo->state = BRCMFMAC_PCIE_STATE_DOWN;
  	/*
  	 * The interrupt thread that published the ACK may still be running
-@@ -3594,21 +3730,67 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+@@ -3594,21 +3807,96 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
  		synchronize_irq(devinfo->pdev->irq);
  	/* Nothing to poll until resume; the worker would only see DOWN. */
  	cancel_delayed_work_sync(&devinfo->poll_work);
@@ -354,18 +482,46 @@ index 976a343..8fdf2ae 100644
 +							     devinfo->reginfo->mailboxint));
 +	}
 +
++	/*
++	 * With pcie_srpwr=1, release the host DMN1_ARMBP request once the chip
++	 * has ACKed D3 and no further TCM reads will happen, allowing the chip
++	 * to power down DMN1_ARMBP for sleep. pcie_srpwr=2 keeps it held.
++	 */
++	if (brcmf_pcie_srpwr == 1 &&
++	    devinfo->pdev->device == BRCM_PCIE_4383_DEVICE_ID)
++		brcmf_pcie_srpwr_release(devinfo);
++
 +	if (brcmf_pcie_d3_diag) {
-+		u32 htod, dtoh;
++		u32 pwrctl, intmask, mbint;
 +
 +		msleep(20);
-+		htod = devinfo->shared.htod_mb_data_addr ?
-+		       brcmf_pcie_read_tcm32(devinfo,
-+					     devinfo->shared.htod_mb_data_addr) : 0;
-+		dtoh = devinfo->shared.dtoh_mb_data_addr ?
-+		       brcmf_pcie_read_tcm32(devinfo,
-+					     devinfo->shared.dtoh_mb_data_addr) : 0;
-+		dev_info(dev, "d3 step 3/4 +20ms: htod_mb=0x%08x dtoh_mb=0x%08x\n",
-+			 htod, dtoh);
++		/*
++		 * Read ONLY BAR0 always-on PCIE2 registers after D3_ACK.
++		 * Reading BAR1/TCM after D3_ACK when DMN1_ARMBP is off causes
++		 * a ~580 ms PCIe completion timeout / CmpltAbrt.
++		 */
++		pwrctl = brcmf_pcie_read_reg32(devinfo,
++					       BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++					       BRCMF_PCIE_PCIE2REG_POWERCTL);
++		intmask = brcmf_pcie_read_reg32(devinfo,
++						devinfo->reginfo->intmask);
++		mbint = brcmf_pcie_read_reg32(devinfo,
++					      devinfo->reginfo->mailboxint);
++		if (!brcmf_pcie_set_host_cap_en && !brcmf_pcie_d3_clean &&
++		    (pwrctl & (BRCMF_PCIE_SRPWR_DMN1_ARMBP <<
++			       BRCMF_PCIE_SRPWR_STATUS_SHIFT))) {
++			u32 htod = devinfo->shared.htod_mb_data_addr ?
++				   brcmf_pcie_read_tcm32(devinfo,
++							 devinfo->shared.htod_mb_data_addr) : 0;
++			u32 dtoh = devinfo->shared.dtoh_mb_data_addr ?
++				   brcmf_pcie_read_tcm32(devinfo,
++							 devinfo->shared.dtoh_mb_data_addr) : 0;
++			dev_info(dev, "d3 step 3/4 +20ms: pwrctl=0x%08x intmask=0x%08x mbint=0x%08x htod_mb=0x%08x dtoh_mb=0x%08x\n",
++				 pwrctl, intmask, mbint, htod, dtoh);
++		} else {
++			dev_info(dev, "d3 step 3/4 +20ms (BAR0-only): pwrctl=0x%08x intmask=0x%08x mbint=0x%08x\n",
++				 pwrctl, intmask, mbint);
++		}
 +		dev_info(dev, "d3 step 4/4 exit: returning 0\n");
 +	}
  
@@ -406,11 +562,12 @@ index 976a343..8fdf2ae 100644
  	struct pci_dev *pdev;
 +	u32 bar0_win = 0, bar1_win = 0, mbint = 0;
 +	u32 intmask = 0, shared_addr = 0, dtoh_mb = 0;
++	u32 pwrctl = 0, pwrctl_after = 0, darpwr = 0;
 +	bool alive = false;
  	int err;
  
  	brcmf_dbg(PCIE, "Enter\n");
-@@ -3616,9 +3798,41 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+@@ -3616,10 +3904,76 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
  	bus = dev_get_drvdata(dev);
  	devinfo = bus->bus_priv.pcie->devinfo;
  	brcmf_dbg(PCIE, "Enter, dev=%p, bus=%p\n", dev, bus);
@@ -418,30 +575,49 @@ index 976a343..8fdf2ae 100644
 +
 +	if (brcmf_pcie_hot_resume) {
 +		brcmf_pcie_restore_bar_windows(devinfo, &bar0_win, &bar1_win);
++		/* Restore BAR_COHERENT in PCI config 0x88 (as bcmdhd) */
++		brcmf_pcie_set_bar_coherent(devinfo);
 +		mbint = brcmf_pcie_read_reg32(devinfo,
 +					      devinfo->reginfo->mailboxint);
-+		dev_info(dev, "resume step 1/5: bar0=0x%08x bar1=0x%08x mbint=0x%08x flags=0x%08x mb_ctrlmsg=%d\n",
-+			 bar0_win, bar1_win, mbint, devinfo->shared.flags,
-+			 devinfo->mb_ctrlmsg);
-+
 +		intmask = brcmf_pcie_read_reg32(devinfo,
 +						devinfo->reginfo->intmask);
-+		if (devinfo->ci && devinfo->ci->ramsize >= 4 &&
-+		    devinfo->shared.tcm_base_address)
-+			shared_addr = brcmf_pcie_read_ram32(devinfo,
-+							    devinfo->ci->ramsize - 4);
-+		if (devinfo->shared.dtoh_mb_data_addr)
-+			dtoh_mb = brcmf_pcie_read_tcm32(devinfo,
-+							devinfo->shared.dtoh_mb_data_addr);
++		pwrctl = brcmf_pcie_read_reg32(devinfo,
++					       BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++					       BRCMF_PCIE_PCIE2REG_POWERCTL);
++		darpwr = brcmf_pcie_read_reg32(devinfo,
++					       BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++					       BRCMF_PCIE_64_PCIE2REG_DAR_POWERCTL);
++		dev_info(dev, "resume step 1/5: bar0=0x%08x bar1=0x%08x mbint=0x%08x intmask=0x%08x pwrctl=0x%08x dar_pwrctl=0x%08x\n",
++			 bar0_win, bar1_win, mbint, intmask, pwrctl, darpwr);
 +
-+		if (intmask != 0xffffffff && shared_addr != 0xffffffff)
-+			alive = (intmask != 0) ||
-+				(devinfo->shared.tcm_base_address &&
-+				 shared_addr == devinfo->shared.tcm_base_address);
++		/*
++		 * Check PCIE2 intmask in the always-on domain FIRST.
++		 * Do NOT read BAR1/TCM before waking DMN1_ARMBP: when FW
++		 * entered D3 cleanly with host_cap, DMN1_ARMBP is OFF and any
++		 * TCM read faults (0xffffffff) even though the chip is alive!
++		 */
++		if (intmask != 0 && intmask != 0xffffffff) {
++			alive = true;
++		} else if (intmask == 0 && pwrctl != 0xffffffff) {
++			/* Fallback for non-host_cap case where intmask==0 */
++			brcmf_pcie_srpwr_request(devinfo);
++			pwrctl = brcmf_pcie_read_reg32(devinfo,
++						       BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++						       BRCMF_PCIE_PCIE2REG_POWERCTL);
++			if (devinfo->ci && devinfo->ci->ramsize >= 4 &&
++			    devinfo->shared.tcm_base_address &&
++			    (pwrctl & (BRCMF_PCIE_SRPWR_DMN1_ARMBP <<
++				       BRCMF_PCIE_SRPWR_STATUS_SHIFT))) {
++				shared_addr = brcmf_pcie_read_ram32(devinfo,
++								    devinfo->ci->ramsize - 4);
++				alive = (shared_addr ==
++					 devinfo->shared.tcm_base_address);
++			}
++		}
 +
-+		dev_info(dev, "resume step 2/5: intmask=0x%08x shared_addr=0x%08x (expect 0x%08x) dtoh_mb=0x%08x alive=%d\n",
-+			 intmask, shared_addr, devinfo->shared.tcm_base_address,
-+			 dtoh_mb, alive);
++		dev_info(dev, "resume step 2/5: intmask=0x%08x pwrctl=0x%08x shared_addr=0x%08x (expect 0x%08x) alive=%d\n",
++			 intmask, pwrctl, shared_addr,
++			 devinfo->shared.tcm_base_address, alive);
 +	} else {
 +		alive = brcmf_pcie_read_reg32(devinfo,
 +					      devinfo->reginfo->intmask) != 0;
@@ -450,37 +626,46 @@ index 976a343..8fdf2ae 100644
  	/* Check if device is still up and running, if so we are ready */
 -	if (brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->intmask) != 0) {
 +	if (alive) {
++		u32 dmn1_up_bit = BRCMF_PCIE_SRPWR_DMN1_ARMBP <<
++				  BRCMF_PCIE_SRPWR_STATUS_SHIFT;
++		u32 pwr_reg = BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++			      BRCMF_PCIE_PCIE2REG_POWERCTL;
++
  		brcmf_dbg(PCIE, "Try to wakeup device....\n");
++		brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
++
++		/*
++		 * Wake DMN1_ARMBP (if pcie_srpwr enabled) and ring hostready
++		 * DB1 BEFORE any TCM reads (handle_mb_data / rx_process /
++		 * shared_addr).
++		 */
++		if (brcmf_pcie_hot_resume)
++			brcmf_pcie_srpwr_request(devinfo);
++
  		/*
  		 * With mailbox data as control messages there is no D0 inform:
-@@ -3633,8 +3847,52 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+ 		 * the host-ready doorbell below resumes the device.
+@@ -3631,10 +3985,87 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+ 		dev_dbg(dev, "hot resume\n");
+ 		devinfo->state = BRCMFMAC_PCIE_STATE_UP;
  		devinfo->d3_ack_pending = false;
- 		brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
+-		brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
  		brcmf_bus_change_state(bus, BRCMF_BUS_UP);
 -		brcmf_pcie_intr_enable(devinfo);
 -		brcmf_pcie_hostready(devinfo);
 +
-+		if (!brcmf_pcie_hot_resume || brcmf_pcie_hostready_mode == 0) {
-+			if (brcmf_pcie_hot_resume)
-+				dev_info(dev, "resume step 3/5: hostready mode=0 reg=0x%x val=0x%x\n",
-+					 devinfo->reginfo->h2d_mailbox_1,
-+					 brcmf_pcie_is_4389_family(devinfo) ? 0x12345678 : 1);
++		if (!brcmf_pcie_hot_resume) {
 +			brcmf_pcie_intr_enable(devinfo);
 +			brcmf_pcie_hostready(devinfo);
-+		} else if (brcmf_pcie_hostready_mode == 1) {
-+			/* bcmdhd dhd_bus_hostready(): non-DAR DB1 (0x144) = 0x12345678 before intr_enable */
-+			dev_info(dev, "resume step 3/5: hostready mode=1 reg=0x%x val=0x12345678\n",
-+				 BRCMF_PCIE_PCIE2REG_H2D_MAILBOX_1);
-+			brcmf_pcie_hostready(devinfo);
-+			brcmf_pcie_intr_enable(devinfo);
 +		} else if (brcmf_pcie_hostready_mode == 2) {
 +			dev_info(dev, "resume step 3/5: hostready mode=2 (skipped)\n");
 +			brcmf_pcie_intr_enable(devinfo);
-+		} else {
-+			/* mode >= 3: TCM D0_INFORM + bcmdhd non-DAR DB1 before intr_enable */
-+			dev_info(dev, "resume step 3/5: hostready mode=%u (TCM D0_INFORM + 0x144=0x12345678)\n",
++		} else if (brcmf_pcie_hostready_mode >= 3) {
++			/* mode >= 3: TCM D0_INFORM + bcmdhd non-DAR DB1 */
++			dev_info(dev, "resume step 3/5: hostready mode=%u (TCM D0_INFORM + 0x2144=0x12345678)\n",
 +				 brcmf_pcie_hostready_mode);
-+			if (devinfo->shared.htod_mb_data_addr) {
++			if (devinfo->shared.htod_mb_data_addr &&
++			    (brcmf_pcie_read_reg32(devinfo, pwr_reg) & dmn1_up_bit)) {
 +				brcmf_pcie_write_tcm32(devinfo,
 +						       devinfo->shared.htod_mb_data_addr,
 +						       BRCMF_H2D_HOST_D0_INFORM);
@@ -489,26 +674,69 @@ index 976a343..8fdf2ae 100644
 +			}
 +			if (devinfo->shared.flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1)
 +				brcmf_pcie_write_reg32(devinfo,
++						       BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
 +						       BRCMF_PCIE_PCIE2REG_H2D_MAILBOX_1,
 +						       0x12345678);
 +			brcmf_pcie_intr_enable(devinfo);
++		} else if (brcmf_pcie_hostready_mode == 1 ||
++			   brcmf_pcie_set_host_cap_en) {
++			/*
++			 * Matches bcmdhd dhdpcie_bus_resume(): ring non-DAR
++			 * DB1 (0x2144 = 0x12345678) BEFORE enabling IRQs.
++			 */
++			dev_info(dev, "resume step 3/5: hostready bcmdhd reg=0x%x val=0x12345678 (mode=%u host_cap=%d srpwr=%u)\n",
++				 BRCMF_PCIE_BARO_PCIE_ENUM_OFFSET +
++				 BRCMF_PCIE_PCIE2REG_H2D_MAILBOX_1,
++				 brcmf_pcie_hostready_mode,
++				 brcmf_pcie_set_host_cap_en,
++				 brcmf_pcie_srpwr);
++			brcmf_pcie_hostready(devinfo);
++			brcmf_pcie_intr_enable(devinfo);
++		} else {
++			dev_info(dev, "resume step 3/5: hostready stock reg=0x%x val=0x%x\n",
++				 devinfo->reginfo->h2d_mailbox_1,
++				 brcmf_pcie_is_4389_family(devinfo) ? 0x12345678 : 1);
++			brcmf_pcie_intr_enable(devinfo);
++			brcmf_pcie_hostready(devinfo);
 +		}
 +
 +		if (brcmf_pcie_hot_resume) {
-+			usleep_range(1000, 1500);
++			/*
++			 * Wait up to 50 ms on safe BAR0 POWERCTL for DMN1_ARMBP
++			 * status bit before touching BAR1/TCM.
++			 */
++			readl_poll_timeout(devinfo->regs + pwr_reg,
++					   pwrctl_after,
++					   pwrctl_after == 0xffffffff ||
++					   (pwrctl_after & dmn1_up_bit),
++					   500, 50000);
 +			mbint = brcmf_pcie_read_reg32(devinfo,
 +						      devinfo->reginfo->mailboxint);
-+			dtoh_mb = devinfo->shared.dtoh_mb_data_addr ?
-+				  brcmf_pcie_read_tcm32(devinfo,
-+							devinfo->shared.dtoh_mb_data_addr) : 0;
-+			dev_info(dev, "resume step 4/5: post-hostready mbint=0x%08x dtoh_mb=0x%08x\n",
-+				 mbint, dtoh_mb);
++			if (pwrctl_after != 0xffffffff &&
++			    (pwrctl_after & dmn1_up_bit)) {
++				if (devinfo->ci && devinfo->ci->ramsize >= 4)
++					shared_addr = brcmf_pcie_read_ram32(devinfo,
++									    devinfo->ci->ramsize - 4);
++				if (devinfo->shared.dtoh_mb_data_addr)
++					dtoh_mb = brcmf_pcie_read_tcm32(devinfo,
++									devinfo->shared.dtoh_mb_data_addr);
++			}
++			dev_info(dev, "resume step 4/5: post-wake pwrctl=0x%08x (was 0x%08x) mbint=0x%08x shared_addr=0x%08x (expect 0x%08x) dtoh_mb=0x%08x\n",
++				 pwrctl_after, pwrctl, mbint, shared_addr,
++				 devinfo->shared.tcm_base_address, dtoh_mb);
++
++			if (pwrctl_after == 0xffffffff ||
++			    !(pwrctl_after & dmn1_up_bit) ||
++			    shared_addr == 0xffffffff) {
++				dev_err(dev, "resume step 4/5: DMN1_ARMBP/TCM still unavailable after wake, falling back to reprobe\n");
++				goto cleanup;
++			}
 +		}
 +
  		brcmf_pcie_fwcon_timer(devinfo, true);
  		/*
  		 * Completions the device posted while the interrupt was off
-@@ -3643,6 +3901,9 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+@@ -3643,6 +4074,9 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
  		brcmf_pcie_handle_mb_data(devinfo);
  		brcmf_pcie_rx_process(devinfo);
  		brcmf_pcie_kick_poll(devinfo);

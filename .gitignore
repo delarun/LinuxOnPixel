@@ -40,3 +40,7 @@ __pycache__/
 *.pyc
 /audio/files/firmware/*.bin
 /aod/ref/
+/aod/work/
+# Резервные копии исходников между попытками
+*.c.before-*
+*.c.hsi2-attempt*

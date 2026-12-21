@@ -332,7 +332,7 @@ MODULE_PARM_DESC(skip_enter_seq, "Diagnostic (Stage 3B-1b): skip enter_sleep/exi
  */
 static unsigned int hsi2_prep = 3;
 module_param(hsi2_prep, uint, 0644);
-MODULE_PARM_DESC(hsi2_prep, "Before PSCI: bit0 isolate PCIe1 PHY 0x3EC8, bit1 CMU_HSI2 gates to HW auto (default 3)");
+MODULE_PARM_DESC(hsi2_prep, "Before PSCI: bit0 isolate PCIe1 PHY 0x3EC8, bit1 CMU_HSI2 gates to HW auto, bit2 gates as stock Android before sleep (open, not manual, no HWACG; wins over bit1) (default 3)");
 
 #define ZSS_PMU_RD_BASE		0x15462000UL	/* covers PMU 0x2000..0x3fff */
 #define ZSS_PMU_RD_SIZE		0x2000
@@ -343,9 +343,10 @@ MODULE_PARM_DESC(hsi2_prep, "Before PSCI: bit0 isolate PCIe1 PHY 0x3EC8, bit1 CM
 #define ZSS_PHY_CTRL_UFS	0x3ec0
 #define ZSS_PHY_CTRL_PCIE1	0x3ec8
 #define ZSS_CMU_HSI2_BASE	0x13000000UL
-#define ZSS_CMU_HSI2_SIZE	0x3000
+#define ZSS_CMU_HSI2_SIZE	0x4000
 #define ZSS_GATE_MANUAL		BIT(20)
 #define ZSS_GATE_HWACG		BIT(28)
+#define ZSS_GATE_CG_VAL		BIT(21)
 /* clk-zumapro.c hsi2_regs[]: the 22 CMU_HSI2 gate registers */
 static const u16 zss_hsi2_gates[22] = {
 	0x2008, 0x2060, 0x20cc, 0x20d0, 0x20e8, 0x210c, 0x2110, 0x2114,
@@ -1264,6 +1265,28 @@ static u32 zss_pmu_rd(struct zss_ctx *ctx, u32 off)
 	return ctx->pmu_rd_va ? readl(ctx->pmu_rd_va + (off - 0x2000)) : 0xdeadbeef;
 }
 
+/* CMU_HSI2 QCH_CON registers known from Google's tables (0x3008..0x3020 do not exist: reading them faults) */
+static const u16 zss_hsi2_qch[] = {
+	0x3000, 0x3004, 0x3024, 0x3028, 0x302c, 0x3030, 0x3034, 0x3038, 0x303c, 0x3040,
+	0x3044, 0x3048, 0x304c, 0x3050, 0x3054, 0x3058, 0x305c, 0x3060, 0x3064, 0x3068,
+	0x306c, 0x3070, 0x3074, 0x3078, 0x307c, 0x3080, 0x3084, 0x3088, 0x308c, 0x3090,
+	0x3094, 0x3098, 0x309c, 0x30a0, 0x30a4, 0x30a8, 0x30ac, 0x30b0, 0x30b4, 0x30b8,
+	0x30bc, 0x30c0, 0x30c4, 0x30c8, 0x30cc, 0x30d0,
+};
+
+static void zss_hsi2_qch_log(struct zss_ctx *ctx, const char *when)
+{
+	char buf[64 * 14];
+	unsigned int i, n = 0;
+
+	if (!ctx->cmu_hsi2_va || !(zss_pmu_rd(ctx, ZSS_HSI2_STATUS) & 1))
+		return;
+	for (i = 0; i < ARRAY_SIZE(zss_hsi2_qch) && n < sizeof(buf) - 16; i++)
+		n += scnprintf(buf + n, sizeof(buf) - n, " %03x:%x", zss_hsi2_qch[i] & 0xfff,
+			       readl(ctx->cmu_hsi2_va + zss_hsi2_qch[i]));
+	pr_info("hsi2 qch %s: OPTION=0x%08x%s\n", when, readl(ctx->cmu_hsi2_va + 0x800), buf);
+}
+
 static void zss_hsi2_log(struct zss_ctx *ctx, const char *when)
 {
 	pr_info("hsi2 %s: STATUS=0x%08x STATES=0x%08x OUT=0x%08x IN=0x%08x PHY_UFS=0x%08x PHY_PCIE1=0x%08x\n",
@@ -1314,16 +1337,28 @@ static int zss_hsi2_prepare(struct zss_ctx *ctx)
 			ctx->pcie1_iso_changed = true;
 		}
 	}
-	if ((hsi2_prep & 2) && ctx->cmu_hsi2_va) {
+	if ((hsi2_prep & 6) && ctx->cmu_hsi2_va) {
+		char buf[22 * 12];
+		unsigned int n = 0;
+
 		for (i = 0; i < ARRAY_SIZE(zss_hsi2_gates); i++) {
 			v = readl(ctx->cmu_hsi2_va + zss_hsi2_gates[i]);
 			ctx->hsi2_gate_saved[i] = v;
-			writel((v & ~ZSS_GATE_MANUAL) | ZSS_GATE_HWACG,
-			       ctx->cmu_hsi2_va + zss_hsi2_gates[i]);
+			n += scnprintf(buf + n, sizeof(buf) - n, " %x", v);
+			/* stock Android right before sleep: 0x00200000 on all 22 */
+			if (hsi2_prep & 4)
+				v = (v & ~(ZSS_GATE_MANUAL | ZSS_GATE_HWACG)) | ZSS_GATE_CG_VAL;
+			else
+				v = (v & ~ZSS_GATE_MANUAL) | ZSS_GATE_HWACG;
+			writel(v, ctx->cmu_hsi2_va + zss_hsi2_gates[i]);
 		}
 		ctx->hsi2_gates_changed = true;
+		pr_info("hsi2 gates before:%s now %08x (mode %s)\n", buf,
+			readl(ctx->cmu_hsi2_va + zss_hsi2_gates[0]),
+			(hsi2_prep & 4) ? "stock" : "hwacg");
 	}
 	zss_hsi2_log(ctx, "after");
+	zss_hsi2_qch_log(ctx, "before-psci");
 	return 0;
 }
 
@@ -1970,6 +2005,7 @@ static int __init zumapro_sys_sleep_init(void)
 		debugfs_create_file("pd_off", 0644, ctx->dbg_dir, NULL, &zss_pd_off_fops);
 	}
 
+	zss_hsi2_qch_log(ctx, "load");
 	pr_info("loaded: enable=%u dry_run=%u pmureg_ready=%u cpuhp_cpd=%u flexpmu_dbg=%s defer_pad_release=%u lpm_init=%u trace_console=%u wdt=%s trace_mem=%s\n",
 		enable, dry_run, ctx->pmureg_ready, cpu_inform_hotplug,
 		ctx->flexpmu_va ? "FOUND" : "NOT_FOUND",

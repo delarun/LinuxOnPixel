@@ -1,0 +1,240 @@
+From ec4dbb8035d12003a5b9619df4e57f6447ef25f8 Mon Sep 17 00:00:00 2001
+From: LinuxOnPixel <linuxonpixel@localhost>
+Date: Mon, 21 Dec 2026 22:33:04 +0400
+Subject: [PATCH] PCI: gs201: add opt-in system-sleep PM for SYS_SLEEP
+
+Add opt-in NOIRQ_SYSTEM_SLEEP_PM_OPS (controlled by module parameter
+pm_enable, default 0 so stock behaviour is unchanged) so the Wi-Fi PCIe
+root complex (pcie_1 / HSI2 on zumapro) can cleanly shut down before
+SoC SYS_SLEEP and re-initialize on resume:
+  - pm_enable=0 (default): no-op (stock behaviour).
+  - pm_enable=1: send Samsung ELBI PME_Turn_Off (0x06c/0x3bc/0x118, poll
+    PM_TO_ACK and LTSSM L2_IDLE), stop link, assert PERST#, power down
+    PHY/clocks/supplies while keeping WL_REG_ON high (skip_pwrctrl_off),
+    then release PMU PHY isolation and re-train the link on resume_noirq.
+  - pm_enable=2: same sequence while cycling WL_REG_ON off/on via
+    pci_pwrctrl for guaranteed cold Wi-Fi recovery across SYS_SLEEP.
+
+Set pci->suspended = true before gs201_pcie_host_deinit() on suspend so
+pwrctrl devices are preserved across sleep rather than destroyed.
+---
+ drivers/pci/controller/dwc/pcie-gs201.c | 137 ++++++++++++++++++++++++
+ 1 file changed, 137 insertions(+)
+
+diff --git a/drivers/pci/controller/dwc/pcie-gs201.c b/drivers/pci/controller/dwc/pcie-gs201.c
+index 41f5134..4d058d9 100644
+--- a/drivers/pci/controller/dwc/pcie-gs201.c
++++ b/drivers/pci/controller/dwc/pcie-gs201.c
+@@ -39,6 +39,7 @@
+ #include <linux/pci-pwrctrl.h>
+ #include <linux/phy/phy.h>
+ #include <linux/platform_device.h>
++#include <linux/pm.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
+ 
+@@ -50,6 +51,7 @@
+ #define GS201_ELBI_IRQ0_INTB		BIT(16)
+ #define GS201_ELBI_IRQ0_INTC		BIT(18)
+ #define GS201_ELBI_IRQ0_INTD		BIT(20)
++#define GS201_ELBI_IRQ0_PM_TO_ACK	BIT(29)
+ #define GS201_ELBI_IRQ1			0x004
+ #define GS201_ELBI_IRQ1_LINK_DOWN	BIT(10)
+ #define GS201_ELBI_IRQ2			0x008
+@@ -58,8 +60,10 @@
+ #define GS201_ELBI_IRQ1_EN		0x014
+ #define GS201_ELBI_IRQ2_EN		0x018
+ #define GS201_ELBI_LTSSM_EN		0x054
++#define GS201_ELBI_APP_REQ_EXIT_L1_NOW	0x06c
+ #define GS201_ELBI_DEVICE_TYPE		0x080
+ #define GS201_ELBI_DEVICE_TYPE_RC	0x4
++#define GS201_ELBI_XMIT_PME_TURNOFF	0x118
+ #define GS201_ELBI_LTSSM_STATE		0x2c8
+ #define GS201_ELBI_LTSSM_STATE_MASK	GENMASK(5, 0)
+ #define GS201_ELBI_PM_DSTATE		0x2e8
+@@ -136,6 +140,8 @@
+ #define GS201_LINK_POLL_US		10
+ #define GS201_LINK_TIMEOUT_US		48000
+ #define GS201_LINK_TRIES		3
++#define GS201_L2_POLL_US		10
++#define GS201_L2_TIMEOUT_US		20000
+ 
+ /*
+  * Bring-up stages. Each one adds hardware accesses to the previous ones;
+@@ -182,6 +188,11 @@ module_param(cmu_acg_off, bool, 0444);
+ MODULE_PARM_DESC(cmu_acg_off,
+ 		 "Clear CMU_HSI2 automatic clock gating in stage 1, as Google's gs201 driver does (default: false)");
+ 
++static unsigned int pm_enable;
++module_param(pm_enable, uint, 0644);
++MODULE_PARM_DESC(pm_enable,
++		 "System sleep PM for SYS_SLEEP: 0=off (default, stock), 1=PME_Turn_Off/L2/PHY-off keeping WL_REG_ON high, 2=same cycling WL_REG_ON off/on");
++
+ /**
+  * struct gs201_pcie_soc_data - what differs between the SoCs
+  * @ctrl_reset_before_phy: the controller's soft power reset and RC mode are
+@@ -230,6 +241,7 @@ struct gs201_pcie {
+ 	bool phy_inited;
+ 	bool phy_on;
+ 	bool l1ss_reported;
++	bool pm_keep_pwr;
+ 	int irq;
+ 	struct irq_domain *intx_domain;
+ 	raw_spinlock_t lock;
+@@ -1048,10 +1060,53 @@ static int gs201_pcie_msi_init(struct dw_pcie_rp *pp)
+ 	return 0;
+ }
+ 
++static void gs201_pcie_pme_turn_off(struct dw_pcie_rp *pp)
++{
++	struct dw_pcie *pci = to_dw_pcie_from_pp(pp);
++	struct gs201_pcie *gp = to_gs201_pcie(pci);
++	struct device *dev = pci->dev;
++	u32 val;
++	int ret;
++
++	if (!gs201_pcie_link_up(pci))
++		return;
++
++	/* Clear any stale PME_TO_Ack before broadcasting PME_Turn_Off */
++	gs201_elbi_writel(gp, GS201_ELBI_IRQ0, GS201_ELBI_IRQ0_PM_TO_ACK);
++
++	/* Matches exynos_pcie_rc_send_pme_turn_off() and pcie-gs201-cp.c */
++	gs201_elbi_writel(gp, GS201_ELBI_APP_REQ_EXIT_L1_NOW, 1);
++	gs201_elbi_rmw(gp, GS201_ELBI_REQ_EXIT_L1_MODE,
++		       GS201_ELBI_APP_REQ_EXIT_L1_MODE,
++		       GS201_ELBI_L1_REQ_NAK_MASTER);
++	gs201_elbi_writel(gp, GS201_ELBI_XMIT_PME_TURNOFF, 1);
++
++	ret = readl_poll_timeout(gp->elbi + GS201_ELBI_IRQ0, val,
++				 val & GS201_ELBI_IRQ0_PM_TO_ACK,
++				 GS201_L2_POLL_US, GS201_L2_TIMEOUT_US);
++	gs201_elbi_writel(gp, GS201_ELBI_XMIT_PME_TURNOFF, 0);
++	gs201_elbi_writel(gp, GS201_ELBI_IRQ0, GS201_ELBI_IRQ0_PM_TO_ACK);
++	if (ret)
++		dev_info(dev, "PM: no PME_TO_Ack (IRQ0 %#x)\n", val);
++
++	ret = readl_poll_timeout(gp->elbi + GS201_ELBI_LTSSM_STATE, val,
++				 FIELD_GET(GS201_ELBI_LTSSM_STATE_MASK, val) ==
++				 DW_PCIE_LTSSM_L2_IDLE,
++				 GS201_L2_POLL_US, GS201_L2_TIMEOUT_US);
++	if (ret)
++		dev_info(dev, "PM: no L2 idle, LTSSM %#lx\n",
++			 FIELD_GET(GS201_ELBI_LTSSM_STATE_MASK, val));
++	else
++		dev_info(dev, "PM: entered L2 idle\n");
++
++	udelay(1);
++}
++
+ static const struct dw_pcie_host_ops gs201_pcie_host_ops = {
+ 	.init		= gs201_pcie_host_init,
+ 	.deinit		= gs201_pcie_host_deinit,
+ 	.msi_init	= gs201_pcie_msi_init,
++	.pme_turn_off	= gs201_pcie_pme_turn_off,
+ };
+ 
+ static void gs201_pcie_intx_mask(struct irq_data *d)
+@@ -1377,10 +1432,91 @@ static void gs201_pcie_remove(struct platform_device *pdev)
+ {
+ 	struct gs201_pcie *gp = platform_get_drvdata(pdev);
+ 
++	gp->pci.suspended = false;
++	gp->pci.pp.skip_pwrctrl_off = false;
+ 	dw_pcie_host_deinit(&gp->pci.pp);
+ 	gs201_pcie_remove_irq(gp);
+ }
+ 
++static int gs201_pcie_suspend_noirq(struct device *dev)
++{
++	struct gs201_pcie *gp = dev_get_drvdata(dev);
++	struct dw_pcie *pci = &gp->pci;
++	struct dw_pcie_rp *pp = &pci->pp;
++
++	if (!pm_enable || pci->suspended)
++		return 0;
++
++	gp->pm_keep_pwr = (pm_enable == 1);
++	pp->skip_pwrctrl_off = gp->pm_keep_pwr;
++
++	dev_info(dev, "PM suspend_noirq (pm_enable=%u, keep_wl_reg_on=%d)\n",
++		 pm_enable, gp->pm_keep_pwr);
++
++	gs201_pcie_pme_turn_off(pp);
++	gs201_pcie_stop_link(pci);
++	/*
++	 * Mark suspended BEFORE host_deinit so pwrctrl devices are kept
++	 * across sleep (host_deinit only destroys them when !pci->suspended).
++	 */
++	pci->suspended = true;
++	gs201_pcie_host_deinit(pp);
++
++	return 0;
++}
++
++static int gs201_pcie_resume_noirq(struct device *dev)
++{
++	struct gs201_pcie *gp = dev_get_drvdata(dev);
++	struct dw_pcie *pci = &gp->pci;
++	struct dw_pcie_rp *pp = &pci->pp;
++	int ret;
++
++	if (!pci->suspended)
++		return 0;
++
++	pp->skip_pwrctrl_off = gp->pm_keep_pwr;
++	dev_info(dev, "PM resume_noirq (keep_wl_reg_on=%d)\n", gp->pm_keep_pwr);
++
++	ret = gs201_pcie_host_init(pp);
++	if (ret) {
++		dev_err(dev, "PM resume host_init failed: %d\n", ret);
++		return ret;
++	}
++
++	ret = dw_pcie_setup_rc(pp);
++	if (ret) {
++		dev_err(dev, "PM resume setup_rc failed: %d\n", ret);
++		goto err_deinit;
++	}
++
++	ret = gs201_pcie_start_link(pci);
++	if (ret) {
++		dev_err(dev, "PM resume start_link failed: %d\n", ret);
++		goto err_deinit;
++	}
++
++	ret = dw_pcie_wait_for_link(pci);
++	if (ret) {
++		dev_err(dev, "PM resume link did not come up: %d\n", ret);
++		gs201_pcie_stop_link(pci);
++		goto err_deinit;
++	}
++
++	gs201_pcie_check_iocc(gp, "after resume");
++	pci->suspended = false;
++	pp->skip_pwrctrl_off = false;
++
++	return 0;
++
++err_deinit:
++	gs201_pcie_host_deinit(pp);
++	return ret;
++}
++
++static DEFINE_NOIRQ_DEV_PM_OPS(gs201_pcie_pm_ops, gs201_pcie_suspend_noirq,
++			       gs201_pcie_resume_noirq);
++
+ /*
+  * Initial GS101 bring-up qualifies one link attempt. Retry power cycles and
+  * failure-path link-history reads are not qualified on this controller.
+@@ -1420,6 +1556,7 @@ static struct platform_driver gs201_pcie_driver = {
+ 	.driver = {
+ 		.name		= "gs201-pcie",
+ 		.of_match_table	= gs201_pcie_of_match,
++		.pm		= pm_sleep_ptr(&gs201_pcie_pm_ops),
+ 	},
+ };
+ module_platform_driver(gs201_pcie_driver);
+-- 
+2.56.0
+

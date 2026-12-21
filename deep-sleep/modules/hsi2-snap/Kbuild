@@ -1,0 +1,1 @@
+obj-m += hsi2-snap.o

@@ -283,3 +283,179 @@ systemd-run --unit=sys-sleep-live bash /run/sys-sleep-check.sh --stage 3-live --
 - Сохраняет ли EL3 TF-A регистры GICv3 Distributor и S2MPU `HSI2` через `SYS_SLEEP`.
 - Какое реальное потребление даст `SYS_SLEEP` без программирования opmode `follow PWREN` на S2MPG14/S2MPG15 (ориентир 30–60 мА против 5–20 мА с opmode [I]) и держит ли AoC MIF от засыпания (`mif_req`).
 - Работает ли пробуждение кнопкой Power (`gpa4-0`, b18) и `cp2ap_wakeup` (`gpa5-1`, b51) по `EINT_WAKEUP_MASK` в железе `zumapro` (в т.ч. снимает ли связка Патчей `0002` + `0003` зависание C2 внутри `s2idle`).
+
+
+---
+
+## 7. Разбор первого живого входа в `SYS_SLEEP` (21.12.2026) и диагностика, переживающая сброс
+
+### 7.1 Почему `/sys/fs/pstore/console-ramoops-0` оказался пустым (и почему обнулились регистры)
+
+Проверено непосредственно по логу [`phone/3b-first/console-ramoops-0`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/phone/3b-first/console-ramoops-0), `.config` (`O/.config`) и DT `K/arch/arm64/boot/dts/exynos/google/zumapro-reserved-memory.dtsi` **[V]**:
+
+1. **Настройка `ramoops` в ядре и DT исправна [V]:**
+   - `O/.config`: `CONFIG_PSTORE=y`, `CONFIG_PSTORE_RAM=y`, `CONFIG_PSTORE_CONSOLE=y`, `CONFIG_PSTORE_PMSG=y`.
+   - `zumapro-reserved-memory.dtsi:184-190`: `ramoops@fd3ff000`, размер `0x400000` (4 МиБ = `console-size 0x200000` + `pmsg-size 0x200000`, `no-map`) — **1-в-1 совпадает** со стоком (`ST:1317-1322`).
+2. **Причина потери логов — не баг pstore, а аппаратный `PO_RESET` (`MASTER DISCONNECT`) от удержания кнопки Power [V]:**
+   - В [`phone/3b-first/console-ramoops-0:131-135`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/phone/3b-first/console-ramoops-0#L131-L135):
+     - `RST_STAT: 0x180000 - PIN_RESET | PO_RESET`
+     - `GSA_RESET_STATUS: 0x1 - GSA_PINRESET`
+     - `Reboot reason: 0xcccc - Long Press Power Key Reboot (MASTER DISCONNECT)`
+   - В строках 17–18 и 242 того же файла ABL сообщает: `[E] [LNXDBG] magic_number must be 0xcceeddff but 0x00000000` и `[E] [PSTORE] unable to get a real pram. create a dummy pram buffer`, после чего пишет заглушку `/* No kernel logs */` + собственный лог загрузчика в `0xfd3ff000`.
+   - Удержание Power (~10–15 с) на Tensor G4/S2MPG14 вызывает `MASTER DISCONNECT` — полное снятие питания с **DRAM**, **`PMU_ALIVE`** и **APM SRAM**, поэтому одновременно стираются `ramoops@fd3ff000`, `debug_kinfo@fd3fe000`, `INFORM*`/`SYSIP_DAT*`, `WAKEUP_STAT`, `CPU_INFORM*` и `FLEXPMU_DBG`.
+   - По комментарию `zumapro-reserved-memory.dtsi:180-182` и опыту на `tegu` (тот же чип `zumapro`, `upstream/omamobile/device/tegu/SLEEP-PLAN.md:29-31, 559-560`) **[V]**: **`ramoops` (и вся DRAM) НЕ переживает сброс кнопкой Power (`PO_RESET`), но переживает тёплый сброс сторожевым таймером (`WDT_RESET`)**.
+   - **Где искать сырой буфер:** при `PO_RESET` сырого буфера прошлой загрузки в DRAM нет физически (питание памяти снималось). При тёплом `WDT_RESET` журнал ядра сохраняется штатно в `/sys/fs/pstore/console-ramoops-0` (физически `0xfd3ff000`, первые ~10–15 КиБ занимает префикс ABL, затем кольцевой буфер `ramoops_console`).
+
+### 7.2 Реализованный механизм диагностики, переживающий тёплый сброс
+
+Чтобы **никогда больше не гадать вслепую**, в [`modules/zumapro-sys-sleep/zumapro-sys-sleep.c`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/modules/zumapro-sys-sleep/zumapro-sys-sleep.c) реализована связка из двух независимых механизмов:
+
+1. **Некешируемый буфер хлебных крошек в `debug-tail@fd7ff000` (`+0x800`, 2 КиБ) [V]:**
+   - Почему **не** `PMU_INFORM*` / `SYSIP_DAT*`: (а) ни один из них всё равно не переживает `PO_RESET` (`MASTER DISCONNECT`); (б) `PMU_ALIVE` закрыт EL3 (лишние смещения дают `-EIO`/SMC `-22`); (в) `INFORM0` занят C2-флагом, `SYSIP_DAT0` — режимом перезагрузки, `SYSIP_DAT1..2` — загрузчиком/ramdump (`K/drivers/soc/samsung/gs101-pmu.c:28`).
+   - Почему `debug-tail@fd7ff000` (`zumapro-reserved-memory.dtsi:193-196`, 4 КиБ `no-map` сразу после `ramoops`, не трогается ни ABL, ни ядром): отображается через `ioremap(0xfd7ff000, 0x1000)` (память `Device-nGnRnE`), каждая запись `writel()` + `wmb()` уходит прямо в DRAM без кэша, без SMC и безопасно при выключенных IRQ и одном активном ядре.
+   - Записывается структура `struct zss_trace_rec` (magic `"ZSS1"`, номер цикла, `stage` 0x10..0x3f/0xe0..0xe2, точный индекс `substep` каждого шага `save_sleep`/`enter_sleep`/`early_sleep`/`exit_sleep`/`restore_sleep`, снимки `FLEXPMU_DBG` до и после, `WAKEUP_STAT`, `EINT_WAKEUP_MASK` и кольцевой буфер последних 16 переходов `ring[16]`).
+   - При загрузке модуля (`insmod`) запись читается (не затираясь до следующего сна) и печатается в `dmesg` строками `zumapro-sys-sleep: last progress: ...` и `last progress ring[...]: ...`, а также отображается в `/sys/kernel/debug/zumapro-sys-sleep/status` (`prev_trace` / `cur_trace`).
+2. **Аппаратный сторожевой таймер Кластера 0 (`watchdog_cl0 @ 0x10060000`) в окне `PSCI SYSTEM_SUSPEND` (параметр `wdt_timeout=0..80` с, по умолчанию `0`) [V]:**
+   - Проверено по `K/drivers/watchdog/s3c2410_wdt.c:32-54, 355-366, 925-955` и `zumapro.dtsi:201-204, 633-642`: `s3c2410wdt_suspend()` НЕ выключает тактирование `watchdog_cl0`, а лишь останавливает `WTCON` и сбрасывает биты маршрутизации в PMU (`0x1244` бит 2 и `0x1220` бит 4 — оба **уже открыты** в `zuma_pmu_registers[]`). При `oscclk = 24,576 МГц`, `prescale = 255`, `DIV128` частота счёта ровно `750 Гц` (16-битный максимум 87,38 с → ограничено `80 с`).
+   - `zss_wdt_arm()` взводит `watchdog_cl0` в конце `zss_syscore_suspend()` (перед `SUSP_TO_PSCI = 0x1f`), а `zss_wdt_disarm()` гасит его **первой строкой** `zss_syscore_resume()` (сразу после метки `RES_ENTRY = 0x20`).
+   - **Двойная диагностическая ценность:**
+     - **Если `WDT` сработал** (телефон сам перезагрузился через `wdt_timeout` с) → `BLK_MISC` **оставался под питанием** (зависание до выключения AP, внутри TF-A/APM, либо на выходе), а тёплый `WDT_RESET` **сохраняет и `console-ramoops-0`, и `prev_trace` в `debug-tail@fd7ff000`** с точным кодом `stage:substep`!
+     - **Если `WDT` НЕ сработал** (тишина дольше `wdt_timeout + 15 с`, пришлось держать Power) → **`BLK_MISC` действительно обесточился**, т.е. чип **реально вошёл в `SYS_SLEEP`**, но не смог проснуться по RTC/кнопке (проблема в маске пробуждения / `TCXO_DURATION` / `soc_sequencer_sleep_up`).
+
+### 7.3 Пересмотр последовательности входа и вероятных точек зависания
+
+С учётом показаний [`phone/probe-report-20261221-default.txt`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/phone/probe-report-20261221-default.txt) и лога [`phone/3b-first/script.log`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/phone/3b-first/script.log):
+
+1. **Главный подозреваемый №1 — `TCXO_DURATION = 0` (`apply_lpm_init = 0` в первом тесте) [V + I]:**
+   - В `probe-report-20261221-default.txt:56` зафиксировано: `TCXO_DURATION +0x3cc8 = 0x00000000 [expected 0x0000066c & 0x000fffff -> DIFF]` [V].
+   - В стоке `pmucal_system_init()` (`GS/drivers/soc/google/cal-if/pmucal_system.c:282`) **всегда** выполняет `pmucal_lpm_init[]` (99 записей: `TCXO_DURATION = 0x66c` ≈ 50 мс, `EARLY_WAKEUP_*`, `HCHGEN_CLKMUX`, `SHORTSTOP`, `BUS_COMPONENT_DRCG_EN`).
+   - В тесте `3b-first` модуль грузился без `apply_lpm_init=1`, поэтому `TCXO_DURATION` остался нулём: если APM отключает TCXO при входе в `SYS_SLEEP`, то на выходе при `TCXO_DURATION = 0` он не ждёт стабилизации генератора → зависание PLL/выхода [I].
+2. **Главный подозреваемый №2 — все 26 доменов питания включены (`pd_ignore_unused`) + `gs-decon` без PM ops [V + I]:**
+   - В `probe-report-20261221-default.txt:65-93` все 26 доменов (`DPUB`, `DPUF0`, `DPUF1`, `G3D`, `TPU`, `ISPFE`, `MFC` и др.) имеют `STATUS=1 (ON)` [V].
+   - В стоке `exynos-pd.c:218-281, 364-395` неиспользуемые домены выключены заранее, а на `suspend_late` снимается `GENPD_FLAG_ALWAYS_ON` [V].
+   - На Pixel 7 Pro (Tensor `gs201`) в сторонних тестах (`upstream/omamobile/device/cheetah/SUSPEND-PLAN.md:254`) было прямо зафиксировано: *«with stock's PWREN rails off a powered display domain stopped the wake»* [V]. При `screen_off=2` + DPMS off в `gs-decon` скан-аут остановлен, но домены `DPUB`/`DPUF0`/`DPUF1` аппаратно остаются `ON`.
+3. **Главный подозреваемый №3 — непроверенный возврат `PSCI SYSTEM_SUSPEND` на ядре с `CONFIG_KVM=y` + порядок `syscore` + `GRP1_INTR_BID_UPEND=0x17f` [V + I]:**
+   - Вызов `PSCI SYSTEM_SUSPEND` (`0xC400000E`) + восстановление EL2/KVM (`cpu_resume`, `CONFIG_KVM=y` в `O/.config`) на нашем ядре **ни разу ещё не проверялся** даже на простом отказе (`CPU_INFORM0 = 0`).
+   - В `drivers/base/syscore.c:62, 106` `syscore_suspend()` идёт в обратном порядке (наш модуль, загруженный последним, выполняется **первым**), а `syscore_resume()` — в прямом (наш модуль выполняется **последним**, уже после `timekeeping_resume` и `irq_gc_resume`) [V].
+   - В `probe-report:96` `GRP1_INTR_BID_UPEND = 0x17f` (взведены биты всех 8 CPU; `enter_sleep` чистит только бит 0) [V].
+4. **Проверено и снято с подозрений (как сток работает с MIF, AoC, GSA, Trusty) [V]:**
+   - **`mif_req_master = 0x03` (`raw=0x02030000`) и `mif_always_on = 1`:** по `GS/drivers/soc/google/acpm/power_stats.c:30` имена битов `mif_req_master` = `{"AOC", "GSA", "TPU", "AUR"}`, поэтому `0x03` = **`AOC` (бит 0) + `GSA` (бит 1)** (`mif_req_count = 2`). По `GS/drivers/soc/google/exynos-pm.c:244-262` активный `mif_req` и `mif_always_on = 1` **не мешают AP уйти в `SYS_SLEEP`** (`apsocdn_cnt` растёт), а лишь удерживают MIF (`mifdn_cnt` остаётся 0) [V]. **Никогда не обнулять `mif_always_on`** (`cheetah/SUSPEND-PLAN.md:334`: сторонняя попытка давала мгновенный сброс).
+   - **Что делает APM при невыполнении условий входа:** по `exynos-pm.c:244-262` и `flexpmu_cal_system_zuma.h:731-741` при ожидаемой блокировке (активное пробуждающее прерывание / отказ мастера) APM делает **ранний выход (`early_wakeup`)** с инкрементом `DID_AP_COUNT_SLEEP+0` и возвратом из PSCI (`early_sleep[]`) [V]. Тихое зависание без возврата возникает при аппаратном конфликте на последовательности (`TCXO_DURATION=0`, включённый `DPU`, ошибка возврата TF-A/EL2/GICD или незамаскированное отсутствие источника пробуждения) [I].
+   - **AoC:** в нашем ядре `K/drivers/soc/google/aoc/aoc_channel_dev.c:868-885` уже шлёт `AOCC_CMD_SUSPEND_PREPARE` / `WAKEUP_COMPELTE` в `com.google.usf`, а `aoc_core_suspend/resume` (`aoc.c`) лишь считает wake-слоты [V].
+   - **GSA:** в `K/drivers/soc/google/gsa.c` нет Linux PM ops — управляется прошивкой самостоятельно [V].
+   - **Trusty:** при `disable_nonboot_cpus()` паркует `nop_thread` на CPUs 1..7; на CPU0 переключение через `SYSTEM_SUSPEND` ведёт EL3 TF-A [V].
+
+### 7.4 Безопасные следующие шаги (с оценкой риска)
+
+| Шаг | Команда на телефоне (отвязанно через `systemd-run`) | Что проверяет | Ожидаемый исход и диагностика | Риск |
+|---|---|---|---|---|
+| **3B-1 (рекомендуется первым):** проба возврата `PSCI SYSTEM_SUSPEND` с `CPU_INFORM=0` и WDT | `insmod /run/zumapro-sys-sleep.ko` → `systemd-run --unit=sys-sleep-3b1 /bin/bash /run/sys-sleep-check.sh --stage 3-psci-probe --sec 15 --wdt 45` | Проверяет, возвращается ли вообще `SMC 0xC400000E` + `cpu_resume` + `KVM` на нашем ядре **без** входа в `SYS_SLEEP` (`cpu_inform_val=0`, `skip_enter_seq=1`, `skip_save_restore=1`). | **Успех:** мгновенный возврат (`early_wakeup` / отказ TF-A), `stage=0x3f COMPLETE` — значит PSCI/EL2/KVM исправны, ищем проблему в `SYS_SLEEP`. **Зависание:** `watchdog_cl0` через 45 с сделает **тёплый `WDT_RESET`**, сохранив и `console-ramoops-0`, и `prev_trace`! | **Низкий–средний** (питание SoC не снимается; WDT гарантирует тёплый сброс и логи; максимум 1 попытка слота при сбое) |
+| **3B-2 (после успешного 3B-1):** живой `SYS_SLEEP` с **`apply_lpm_init=1`**, стоковой маской **`--wake stock`** и **`--wdt 65`** | `rmmod zumapro-sys-sleep; insmod /run/zumapro-sys-sleep.ko apply_lpm_init=1` → `systemd-run --unit=sys-sleep-3b2 /bin/bash /run/sys-sleep-check.sh --stage 3-live --sec 30 --wake stock --wdt 65` | Устраняет `TCXO_DURATION=0` (`0x66c` + `EARLY_WAKEUP_*` + `DRCG`), открывает стоковую маску `0x1d0bf / 0x401f0` (+ `VGPIO2PMU_EINT` для `s2mpg14-rtc`) и ставит бинарный тест WDT (`65 с > 30 с + 15 с`). | **Успех:** возврат через 30 с с `apsocdn +1` или `early_wakeup`. **WDT сработал на 65 с:** `BLK_MISC` не гасился → читаем `console-ramoops-0` + `prev_trace` (`--stage pstore`). **WDT НЕ сработал за 85 с:** `BLK_MISC` обесточился → чип реально уснул, но не проснулся (главная причина — 26 `ON`-доменов / `DPUB`). | **Средний–высокий** (питание AP может сняться; при зависании до выключения AP WDT сохранит полные логи, при непробуждении из сна — сброс Power, 1 попытка слота) |
+| **Альтернатива: `SICD` (`CPU_INFORM=3`)** — **НЕ рекомендуется до 3B-1/3B-2** | — | Хотя в `flexpmu_cal_system_zuma.h:111-128` таблицы `enter_sicd[]`/`save_sicd[]` пусты, `SICD` входит через `PSCI CPU_SUSPEND` (не `SYSTEM_SUSPEND`), требует `cpuidle` C2 + `exynos-cpupm` last-CPU + широковещательный таймер `MCT v3` (`tegu/SLEEP-PLAN.md` уже ловил тихое непробуждение в C2). | Большой объём нового кода (`cpupm` + `MCT v3`) и высокий риск тихого зависания без проверки `SYSTEM_SUSPEND`. К `SICD` имеет смысл возвращаться только после 3B-1/3B-2. | **Высокий** (много неизвестных и нет быстрого выигрыша по диагностике) |
+
+
+---
+
+## 8. Разбор пробы 3B-1 (21.12.2026): PSCI Breadcrumbs `0x4a0f`/`0x460f`, WDT и исправление трассы
+
+### 8.1 Расшифровка PSCI Breadcrumbs и где остановился BL31
+
+По сохранившемуся логу [`phone/3b1/console-ramoops-0`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/phone/3b1/console-ramoops-0) **[V]**:
+- Последняя строка ядра до PSCI (`строка 1557`): `zumapro-sys-sleep: entering SYS_SLEEP on cpu0: seq=1 saved=0 inform=0 skip_enter=1 wdt=45s wake_en=0x00000000/0x00000000 eint=0xfffbffff/0x02ffffdf pre apdn=0 mifdn=0`.
+- Через ~45 с сработал наш сторожевой таймер `watchdog_cl0`: `[PRE] RST_STAT: 0x1 - CLUSTER0_NONCPU_WDTRESET`, `Reboot reason: 0xcbea - APC Watchdog Early` (`строки 1704–1706`).
+- В `[DSS]`-снимке (`строки 1765–1775, 1822–1831`):
+  - `Core reg status and PC`: `core# 0..7: -___ N/A` (`-` = `Power state: Off`);
+  - **`APC cpu contexts: Core0 is off`** (`строка 1775`);
+  - `PSCI Breadcrumbs(v2.0)`: **`Core0: 00004a0f / 00000000`**, **`Core1..7: 0000460f / 00000000`** (на предыдущей штатной программной перезагрузке в строках 231–238 все 8 ядер имели `000049f6 / 00000000`);
+  - `APC Breadcrumbs(v2.4)`: `stages(S): 0000406F / 00004030` (против `0000404F / 00004030` на обычной перезагрузке).
+
+**Вывод по BL31 [I, жёстко опирается на 3 наблюдаемых кода и `Core0 is off`]:**
+- Исходники BL31 для `zumapro` закрыты, но структура 16-битного кода `[4][op][step]` согласуется с `APC Bootmetrics` (`MT:1 ENTRY .. MT:F EXIT`) и `APC Breadcrumbs` (`4xxx` = EL3/Secure, `5xxx` = NS/ABL):
+  - `4` — домен EL3/BL31;
+  - `6` (`Core1..7: 0000460f`, сразу после `psci: CPU7..1 killed`) — **`PSCI CPU_OFF`** (`0x84000002`);
+  - `a` (`Core0: 00004a0f`, единственное ядро, вызвавшее `psci_system_suspend`) — **`PSCI SYSTEM_SUSPEND`** (`0xC400000E`);
+  - `9` (`Core0..7: 000049f6` при обычной перезагрузке) — активное ядро / путь возврата (`CPU_ON`/warm boot);
+  - младший байт **`0x0f`** одинаков у `0x460f` и `0x4a0f` — финальная точка входа BL31 перед выключением ядра (`WFI`/power-down).
+- **Главный вывод (подтверждён напрямую `Core0 is off` [V]):** **BL31 НЕ отказывает в `PSCI SYSTEM_SUSPEND` при `CPU_INFORM(0) == 0`!** Он полностью отработал путь `SYSTEM_SUSPEND` (`0x4a0f`) и **физически выключил Core 0**. При этом **`BLK_MISC` (`watchdog_cl0 @ 0x10060000`) оставался под питанием все 45 с** и выдал `CLUSTER0_NONCPU_WDTRESET`.
+
+### 8.2 Почему затёрся `debug-tail@fd7ff000` и как исправлена трасса прогресса
+
+- **Причина затирания `debug-tail@fd7ff000` [V]:** в стоковом DTB (`ST:1317-1328`) области `debug-tail@fd7ff000` не существует — там описаны только `ramoops_mem@fd3ff000` (`0xfd3ff000..0xfd7fefff`, 4 МиБ = 2 МиБ `console` + 2 МиБ `pmsg`) и сразу за 4-КиБ зазором `bldr_log_reserved@fd800000`. После `CLUSTER0_NONCPU_WDTRESET` ABL запускает сбор `[DSS]` и далее загружает систему через `PIN_RESET | PO_RESET` (`строка 1848`, `BL2: MT:6 6.8 с`), **явно сохраняя только известную ему область `ramoops` (`0xfd3ff000..0xfd7fefff`)** и обнуляя остальную DRAM (включая `debug-tail@fd7ff000`).
+- **Исправление в [`zumapro-sys-sleep.c`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/modules/zumapro-sys-sleep/zumapro-sys-sleep.c) (двойной канал внутри `ramoops@fd3ff000`):**
+  1. **Канал 1 (100% доказан в `3b1/console-ramoops-0:1557`):** параметр `trace_console=1` (по умолчанию включён) — на каждом фазовом переходе (`0x10..0x1f`, `0x20..0x2f`, `0x30..0x3f`) пишется компактная строка `pr_notice("trace: seq=%u st=0x%02x(%s) sub=%u err=%d")`. При `console_suspend=N` она напрямую уходит через `ramoops-1` console в `0xfd3ff000..0xfd5fefff` и гарантированно попадает в `/sys/fs/pstore/console-ramoops-0`.
+  2. **Канал 2 (бинарный, с точностью до регистра `0..335`):** `struct zss_trace_rec` (`magic="ZSS2"`) перенесён из `debug-tail@fd7ff000` в **хвост `ramoops@fd3ff000` — `0xfd7fe000 + 0x800`** (последние 4 КиБ зоны `pmsg`), отображённый через `ioremap_wc()` (совпадает с `MEM_TYPE_WCOMBINE` в `K/fs/pstore/ram.c:66`, без конфликта атрибутов памяти ARM64). Проверено по `K/fs/pstore/ram_core.c:411-416`: `persistent_ram_zap()` сбрасывает только 12-байтный заголовок в начале `pmsg` (`0xfd5ff000`) и не трогает `0xfd7fe000`.
+- Кроме того, в `zss_syscore_suspend()` добавлено чтение и логирование **`CL1_NONCPU_STATUS (0x1504)`** и **`CL2_NONCPU_STATUS (0x1704)`** (`cl1=%u cl2=%u`), чтобы сразу видеть, погасли ли кластеры 1 и 2 после `psci: CPU7..1 killed` без Патча `0003`.
+
+### 8.3 Что сопоставление 3B-first и 3B-1 говорит о состоянии SoC
+
+- **В 3B-1 (`inform=0`, `skip_enter=1`, `wake_en=0/0`, `wdt=45s`) доказано [V]:**
+  - Все 8 ядер CPU выключены (`Core0: 0x4a0f`, `Core1..7: 0x460f`, `Core0 is off`), **но `BLK_MISC` (`watchdog_cl0`) остался ON** (APM не запускал `soc_sequencer_sleep_down` при `inform=0` и без `enter_sleep[]`).
+  - Разбудить Core 0 было физически нечем из-за `wake_en=0x0/0x0` (и `CLUSTER0_CPU0_INT_EN b3 = 0`).
+  - В модуле теперь разделены `skip_enter_seq` и `skip_wake_masks` (по умолчанию `0`), а `--stage 3-psci-probe` всегда ставит живые маски `0x0011d0bf / 0x000401f0` (сток + `CLUSTER0_CPU0_GIC_WAKEUP` b20 + `VGPIO2PMU_EINT` b18).
+- **В 3B-first (`inform=4`, `enter_sleep` выполнен, `wake_en=0x11/0x40010`, `apply_lpm_init=0`, без WDT) остаются ровно два варианта [I]:**
+  - **Сценарий А (наиболее вероятный):** SoC и в 3B-first **не погасил `BLK_MISC`** (Core 0 выключился через `0x4a0f`, но APM не запустил `soc_sequencer_sleep_down` из-за `CPU_INFORM(1..7)=0` без Патча `0003` либо из-за всех 26 `ON`-доменов), и при выключенном Core 0 ни RTC, ни Power не смогли его поднять.
+  - **Сценарий Б:** SoC в 3B-first действительно погасил питание, но завис на пробуждении из-за **`TCXO_DURATION=0`** (`apply_lpm_init=0`), 26 `ON`-доменов (`DPUB`) или узкой маски `0x11/0x40010`.
+
+### 8.4 Следующий шаг (с учётом лимита 3 попыток слота B)
+
+> [!WARNING]
+> В [`3b1/console-ramoops-0:1934`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/phone/3b1/console-ramoops-0#L1934) видно `[A/B] slot data b: 0x00001401` — счётчик попыток слота B уменьшается на **каждом** WDT-сбросе (`AB Decision: decrement active slot boot retry`). Перед следующим живым тестом **обязательно проверить/восстановить `slot-retry-count:b = 3`** через `fastboot --set-active=b`!
+
+- **Рекомендуемый единственный следующий тест — Этап 3B-2 (полный `SYS_SLEEP` с `apply_lpm_init=1`, `--wake stock`, `trace_console=1`, `--wdt 65`):**
+  ```sh
+  insmod /run/zumapro-sys-sleep.ko apply_lpm_init=1
+  systemd-run --unit=sys-sleep-3b2 \
+    /bin/bash /run/sys-sleep-check.sh --stage 3-live --sec 30 --wake stock --wdt 65
+  ```
+  - **Почему сразу 3B-2, а не повтор 3B-1b (`inform=0`):** комбинация `PSCI SYSTEM_SUSPEND` + `CPU_INFORM=0` невалидна для стока (BL31 всё равно гасит Core 0, но APM не входит в `SYS_SLEEP`), поэтому 3B-1b рискует потратить попытку слота B без ответа на главный вопрос. Один прогон **3B-2** использует валидную стоковую комбинацию (`inform=4`, `enter_sleep`, `TCXO_DURATION=0x66c`, стоковые маски + `VGPIO2PMU_EINT`) и за одну попытку даёт исчерпывающий результат:
+    1. **Проснулся через 30 с** (или сразу `early_wakeup`) → 0 потерянных попыток, видны `apsocdn_delta`, `cl1/cl2`, `wakeup_stat`.
+    2. **WDT сработал через ~65 с** → **`BLK_MISC` оставался ON** (подтверждён Сценарий А!), а в `console-ramoops-0` сохранятся все строки `trace: st=...`, `cl1=%u cl2=%u` и `PSCI Breadcrumbs`: если последняя точка `st=0x1f(SUSP_TO_PSCI)` → дальше подключаем Патч `0003` (`CPU_INFORM(1..7)`) и/или выключаем лишние домены; если есть `st=0x20(RES_ENTRY)` → PSCI вернулся, чиним конкретную фазу выхода.
+    3. **WDT НЕ сработал за 85 с** (пришлось держать Power) → **`BLK_MISC` реально обесточился** (подтверждён Сценарий Б: чип **вошёл в `SYS_SLEEP`**, проблема строго в пробуждении/выходе).
+  - **Риск:** **средний–высокий** (1 попытка слота B при неуспехе; `console-ramoops-0` сохраняется при любом зависании до выключения `BLK_MISC` или после его возврата).
+- **Альтернатива (если хочется проверить возврат из `0x4a0f` строго без обесточивания `BLK_MISC`):** обновлённый `--stage 3-psci-probe --sec 15 --wdt 45` (уже с живой маской `0x0011d0bf / 0x000401f0`), риск **низкий–средний**, но тоже стоит 1 попытку слота B при сбое WDT.
+
+
+### 8.5 Итог 21.12 (вечер): кластеры CL1/CL2 погашены, APM дошёл до `ent_soc` и упёрся в `NOCL2AA` (`pdn_err 23`)
+
+Дальнейшие тесты 21.12 (`3b2b`, [`phone/3b2b/acpm-log.txt`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/phone/3b2b/acpm-log.txt)) и проверка на телефоне полностью подтвердили цепочку **[V]**:
+
+1. **Кластеры CL1/CL2 (`CPD`):** при выводе ядер 4–6 и 7 с пометкой `CPU_INFORM(cpu) = 2` (`CPD`) на последнем ядре кластера (`1` = `C2` на остальных, `0` = `C1` при включении; как в `GS/drivers/soc/google/exynos-cpupm.c:1171-1192`), `CL1_NONCPU_STATUS (0x1504)` и `CL2_NONCPU_STATUS (0x1704)` переходят `1 -> 0` и обратно. Логика встроена прямо в [`zumapro-sys-sleep.c`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/modules/zumapro-sys-sleep/zumapro-sys-sleep.c) (`cpu_inform_hotplug=1`, активна при `enable=1`).
+2. **Прорыв в `3b2b` (`cl1=0 cl2=0`, `apply_lpm_init=1`, `--wake stock`, `--wdt 65`):**
+   - `pcie_gs201` **нельзя выгружать** (его выгрузка роняет ядро в `irq_migrate_all_off_this_cpu` при отключении ядер; выгружать только `brcmfmac_wcc brcmfmac`).
+   - Модуль дошёл до `SUSP_TO_PSCI` с `cl1=0 cl2=0`, BL31 отработал `Core0: 0x4a0f`, **APM выключил кластеры, AP SoC и MIF** (`SEQ_STAT - APSOC_SEQ_down, MIF_SEQ_down, CL0_off, CL1_off, CL2_off`), но на шаге `ent_soc` получил таймаут рукопожатия PMLINK домена `NOCL2AA`: `pdn_err 23`, `wait_val 0 bit 6 addr 154629a4` ([`acpm-log.txt:30-31`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/phone/3b2b/acpm-log.txt#L30-L31)).
+3. **Почему завис `NOCL2AA` и что сделано кодом:**
+   - Через `NOCL2AA` ходят `HSI2/UFS` (простаивал), **`DPUF0`**, **`ISPFE`**, **`MFC`**, **`RGBP`** — последние три на стоке выключены до сна, а у нас оставались `ON`.
+   - **Патч [`0006-soc-samsung-gs101-pmu-expose-unused-PD-CONFIGURATION.patch`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/patches/0006-soc-samsung-gs101-pmu-expose-unused-PD-CONFIGURATION.patch)** (к текущему `K/drivers/soc/samsung/gs101-pmu.c`, проверен `git apply --check`): открывает на запись `<PD>_CONFIGURATION` для `ISPFE (0x2480)`, `MFC (0x2080)`, `RGBP (0x2100)` и отдельной группой для `G2D (0x1e80)`, `GDC (0x1f00)`, `GSE (0x1f80)`, `MCSC (0x2000)`, `TNR (0x2180)`, `YUVP (0x2200)`, `AUR (0x2300)`, `BW (0x2380)`, `EH (0x2400)`, `TPU (0x2500)` (все смещения и базы CMU сверены с `GS/drivers/soc/google/cal-if/zuma/flexpmu_cal_local_zuma.h` [V]), а также RO-регистры диагностики `NOCL2AA`: `0x2988` (`STATES`), `0x29a0`, `0x29a4`. Для `DPUB`/`DPUF*`, `G3D*`, `AOC`, `HSI*`, `NOCL*`, `MISC`, `PERIC`, `CPUCL*`, `MIF` запись `CONFIGURATION` **не открывается**.
+   - **В [`zumapro-sys-sleep.c`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/modules/zumapro-sys-sleep/zumapro-sys-sleep.c):** добавлен параметр `pd_off` (по умолчанию `"ispfe,mfc,rgbp"`, `pd_off=none` для read-only загрузки) и `/sys/kernel/debug/zumapro-sys-sleep/pd_off`. Последовательность выключения: (а) `CMU(base)+0x800 &= ~BIT(24)` через `ioremap`, (б) `regmap_write(<PD>_CONFIGURATION, cfg & ~BIT(0))`, (в) ожидание `<PD>_STATUS` бит 0 == 0 (таймаут 100 мс), без обратного включения (с предупреждением в лог). Перед выключением проверяется `bus_for_each_dev(&platform_bus_type, ...)`: если в адресном окне блока привязан драйвер — выключение блокируется с `-EBUSY`. Перед `SUSP_TO_PSCI` печатаются `STATUS` всех запрошенных доменов и `NOCL2AA` (`status`/`states`/`pmlink`).
+   - **Важная находка по `ISPFE` [V]:** в `3b2b/console-ramoops-0:957-997` и `zumapro-stallion.dts:905-947` на `stallion` в окне `ISPFE` (`0x1c000000..0x1c3fffff`) привязаны модули камеры **`gs201_csis`** (`1c040000/1c050000/1c0a0000.csis`) и **`phy_gs201_mipi_dcphy_rx`** (`1c100000.phy`). Перед `pd_off=ispfe,mfc,rgbp` их нужно выгрузить (`modprobe -r gs201_csis phy_gs201_mipi_dcphy_rx`), иначе модуль безопасно откажет выключать `ispfe` (`-EBUSY`).
+4. **Проверка экрана (`gs-decon.c`) [V]:**
+   - Проверено по [`K/drivers/gpu/drm/google/gs-decon.c`](file:///home/delarun/Projects/LinuxOnPixel/build/cache/ubuntu-mobile/kernel/sources/drivers/gpu/drm/google/gs-decon.c#L805-L928): при переходе CRTC в DPMS OFF (`gs_decon_crtc_atomic_disable`) с `screen_off=1` или `2` драйвер сначала дожидается `gs_decon_wait_frame_done()`, затем вызывает `gs_decon_set_trigger(dc, false)`, выставляя бит 4 **`TRIG_CON_HW_TRIG_MASK_DECON`** в `DECON_TRIG_CON (+0x30)` (`dc->trigger_masked = true`), а при `screen_off=2` ещё и усыпляет панель (`dc->panel_asleep = true`). При замаскированном триггере DECON не шлёт кадры и DMA `DPUF0` не обращается к памяти.
+   - **Тонкость:** параметр `screen_off` читается **только в момент перехода DPMS ON → OFF** (`gs-decon.c:910`). Поэтому [`tools/sys-sleep-check.sh`](file:///home/delarun/Projects/LinuxOnPixel/deep-sleep/tools/sys-sleep-check.sh) в стадии `3-live` ставит `screen_off=2` и **проверяет `/sys/devices/platform/soc*/19470000.display-controller/stats`**: `trigger_masked == 1` и неизменность `frame_count` за 0,25 с (плюс предупреждение, если `panel_asleep != 1`).
+
+### 8.6 Порядок следующей попытки (Этап 3B-3, после пересборки ядра с Патчем 0006)
+
+```sh
+# 0. Убедиться, что у слота B есть попытки (fastboot --set-active=b -> 3) и прошит Image с Патчем 0006.
+# 1. На телефоне (чистая загрузка без модема): выгрузить Wi-Fi (pcie_gs201 НЕ трогать!) и камеру (ISPFE):
+modprobe -r brcmfmac_wcc brcmfmac
+modprobe -r gs201_csis phy_gs201_mipi_dcphy_rx
+
+# 2. Задать screen_off=2 ДО выключения экрана, затем погасить экран (DPMS off):
+echo 2 > /sys/module/gs_decon/parameters/screen_off
+# (убедиться: grep -E 'trigger_masked|panel_asleep' /sys/devices/platform/soc*/19470000.display-controller/stats -> 1 / 1)
+
+# 3. Запустить Этап 3B-3 отвязанно (скрипт сам загрузит модуль с apply_lpm_init=1 pd_off=ispfe,mfc,rgbp):
+systemd-run --unit=sys-sleep-3b3 \
+  /bin/bash /run/sys-sleep-check.sh --stage 3-live --sec 30 --wake stock --wdt 65 \
+    --pd-off ispfe,mfc,rgbp --mod /run/zumapro-sys-sleep.ko
+```
+
+Если `NOCL2AA` снова даст `pdn_err 23` при `ispfe=0 mfc=0 rgbp=0` и `trigger_masked=1`, значит на `NOCL2AA` держит `DPUF0` (или другой домен из группы 2 — для быстрой проверки в `--pd-off` можно передать расширенный список `ispfe,mfc,rgbp,g2d,gdc,gse,mcsc,tnr,yuvp,eh,tpu,aur,bw`).
+
+## Попытки 6 и 7, сравнение со стоковым Android и остановка проекта (22.12.2026)
+
+- **3B-6:** контроллер PCIe Wi-Fi не загружался вовсе (`blacklist pcie_gs201`). Перед PSCI снят снимок CMU_HSI2: OPTION `0xf11ff03f`, все 46 `QCH_CON` = `0x2`. Результат прежний: `pdn_err 27` (HSI2), PCIe исключён.
+- **3B-7:** ядро с `kernel-patches/0010` (`ufs_exynos.stock_clkstop_en=1`: в `HCI_MISC` дополнительно биты 8, 10, 11, как у драйвера Google). UFS с ним проверен: 512 МиБ запись/чтение со сверкой, 4,4 ГиБ чтения, два цикла s2idle, ошибок нет. Результат прежний: `pdn_err 27`.
+- **Стоковый Android (рут Magisk):** на кабеле, с модемом и Wi-Fi, доходит до SYS_SLEEP (`SOC seq down`, `MIF seq down`). Модуль `modules/hsi2-snap` (собирается и для ядра Android 6.1, и для mainline) снимает состояние HSI2 в syscore suspend. Снимок Android: `phone/android-stock/hsi2-snap-suspend.txt`.
+- **Отличие от нашего Linux перед PSCI:** PMU (HSI2/NOCL2AA IN/OUT, изоляция PHY UFS `0xc0`), OPTION, Q-каналы и мультиплексоры совпадают. Различаются только 22 вентиля CMU_HSI2: у Android все `0x00200000` (бит 21, без ручного режима и без бита 28). У mainline они в ручном режиме, наша подготовка 3B-5…7 ставила бит 28. В `zumapro-sys-sleep` добавлен режим `hsi2_prep=7` (вентили как у Android); **он собран, но не испытан**.
+- **Проект остановлен** по решению владельца: до телефона на каждый день слишком далеко (уведомления, камера, функции Pixel). Следующий шаг для того, кто продолжит: попытка с `hsi2_prep=7`, затем снимок `hsi2-snap` в Linux и сравнение построчно с Android.

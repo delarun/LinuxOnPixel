@@ -1,0 +1,79 @@
+[PRE] reset message: APM Watchdog
+[PRE] RST_STAT: 0x4 - APM_CPU_WDTRESET
+          pd-apm - 0x0	          pd-cmu - 0x0	       pd-cpucl0 - 0x0	       pd-cpucl1 - 0x0	
+       pd-cpucl2 - 0x0	          pd-g3d - 0x10	pd-embedded_cpucl0 - 0x10	pd-embedded_cpucl1 - 0x0	
+pd-embedded_cpucl2 - 0x0	 pd-embedded_g3d - 0x10	         pd-dpub - 0x10	        pd-dpuf0 - 0x10	
+        pd-dpuf1 - 0x10	          pd-g2d - 0x10	          pd-gdc - 0x10	          pd-gse - 0x10	
+         pd-mcsc - 0x10	          pd-mfc - 0x80	         pd-rgbp - 0x80	          pd-tnr - 0x10	
+         pd-yuvp - 0x10	          pd-aoc - 0x10	          pd-aur - 0x10	           pd-bw - 0x10	
+           pd-eh - 0x10	        pd-ispfe - 0x80	          pd-tpu - 0x10	         pd-mif0 - 0x0	
+         pd-mif1 - 0x0	         pd-mif2 - 0x0	         pd-mif3 - 0x0	         pd-misc - 0x0	
+        pd-nocl0 - 0x10	       pd-nocl1a - 0x10	       pd-nocl1b - 0x10	      pd-nocl2aa - 0x10	
+      pd-nocl2ab - 0x10	         pd-hsi0 - 0x10	         pd-hsi1 - 0x80	         pd-hsi2 - 0x10	
+       pd-peric0 - 0x0	       pd-peric1 - 0x0	          pd-s2d - 0x10	
+SEQ_STAT - APSOC_SEQ_down, MIF_SEQ_down, CL0_off, CL1_off, CL2_off
+[   8.669387] [I] [ACPM_LOG] 16433847-caeb4fc--20260924073226
+[   8.669839] [D] [ACPM_LOG] 2bf19e685 CODE  deff 3d PC    681b 7b CODE  2300
+[   8.670586] [D] [ACPM_LOG] 2bf19e5cd CODE  b103 47 R12 2 83 R11 0
+[   8.671272] [D] [ACPM_LOG] 2bf19e506 R10 0 3c R09 0 80 R08 0
+[   8.671928] [D] [ACPM_LOG] 2bf19e44a R07 0 44 R06 0 80 R05 0
+[   8.672582] [D] [ACPM_LOG] 2bf19e386 R04 0 3c R03 0 80 R02 0
+[   8.673242] [D] [ACPM_LOG] 2bf19e2ca R01 0 44 R00 6c 80 PC(R15) 13836
+[   8.673963] [D] [ACPM_LOG] 2bf19e208 LR(r14) 7407 3c SP(r13) ad0c 7f dump ff
+[   8.674723] [D] [ACPM_LOG] 2bf19e123 wait_val 0 31 bit 6 69 addr 15462ba4
+[   8.675488] [D] [ACPM_LOG] 2bf19e093 fsm_step 10 32 pdn_err 27 1770092 PMLKIDLE 2
+[   8.676288] [D] [ACPM_LOG] 2bda2c4f6 PMLKACKL 29 5a PMLKACKL 28 b4 PMLKACKL 1f
+[   8.677072] [D] [ACPM_LOG] 2bda2c3e8 PMLKACKL 24 5a PMLKACKL 23 b4 PMLKACKL 27
+[   8.677875] [D] [ACPM_LOG] 2bda2c2da PMLKACKL 2 a2 PMLKACKH 29 fc PMLKACKH 28
+[   8.678649] [D] [ACPM_LOG] 2bda2c184 PMLKACKH 1f 5a PMLKACKH 24 b4 PMLKACKH 23
+[   8.679432] [D] [ACPM_LOG] 2bda2c076 PMLKACKH 27 5a PMLKACKH 2 113 PMLKIDLE 29
+[   8.680211] [D] [ACPM_LOG] 2bda2bf09 PMLKIDLE 28 5a PMLKIDLE 1f b4 PMLKIDLE 24
+[   8.680991] [D] [ACPM_LOG] 2bda2bdfb PMLKIDLE 23 5a PMLKIDLE 27 b4 PMLKIDLE 2
+[   8.681765] [D] [ACPM_LOG] 2bda2bceb PMLKACKL 29 5a PMLKACKL 28 b4 PMLKACKL 1f
+[   8.682546] [D] [ACPM_LOG] 2bda2bbdd PMLKACKL 24 5a PMLKACKL 23 b4 PMLKACKL 27
+[   8.683326] [D] [ACPM_LOG] 2bda2bacf PMLKACKL 2 a2 PMLKACKH 29 fc PMLKACKH 28
+[   8.684098] [D] [ACPM_LOG] 2bda2b979 PMLKACKH 1f 5a PMLKACKH 24 b4 PMLKACKH 23
+[   8.684877] [D] [ACPM_LOG] 2bda2b86b PMLKACKH 27 5a PMLKACKH 2 113 PMLKIDLE 29
+[   8.685660] [D] [ACPM_LOG] 2bda2b6fe PMLKIDLE 28 5a PMLKIDLE 1f b4 PMLKIDLE 24
+[   8.686439] [D] [ACPM_LOG] 2bda2b5f0 PMLKIDLE 23 5a PMLKIDLE 27 b4 PMLKIDLE 2
+[   8.687213] [D] [ACPM_LOG] 2bda2b4e0 PMLKACKL 29 5a PMLKACKL 28 b4 PMLKACKL 1f
+[   8.688013] [D] [ACPM_LOG] 2bda2b3d2 PMLKACKL 24 5a PMLKACKL 23 b4 PMLKACKL 27
+[   8.688794] [D] [ACPM_LOG] 2bda2b2c4 PMLKACKL 2 a2 PMLKACKH 29 fc PMLKACKH 28
+[   8.689568] [D] [ACPM_LOG] 2bda2b16e PMLKACKH 1f 5a PMLKACKH 24 b4 PMLKACKH 23
+[   8.690351] [D] [ACPM_LOG] 2bda2b060 PMLKACKH 27 5a PMLKACKH 2 113 PMLKIDLE 29
+[   8.691129] [D] [ACPM_LOG] 2bda2aef3 PMLKIDLE 28 5a PMLKIDLE 1f b4 PMLKIDLE 24
+[   8.691911] [D] [ACPM_LOG] 2bda2ade5 PMLKIDLE 23 5a PMLKIDLE 27 b4 PMLKIDLE 2
+[   8.692682] [D] [ACPM_LOG] 2bda2acd5 PMLKACKL 29 5a PMLKACKL 28 b4 PMLKACKL 1f
+[   8.693464] [D] [ACPM_LOG] 2bda2abc7 PMLKACKL 24 5a PMLKACKL 23 b4 PMLKACKL 27
+[   8.694246] [D] [ACPM_LOG] 2bda2aab9 PMLKACKL 2 a2 PMLKACKH 29 fc PMLKACKH 28
+[   8.695020] [D] [ACPM_LOG] 2bda2a963 PMLKACKH 1f 5a PMLKACKH 24 b4 PMLKACKH 23
+[   8.695798] [D] [ACPM_LOG] 2bda2a855 PMLKACKH 27 5a PMLKACKH 2 1cc PMLKIDLE 29
+[   8.696578] [D] [ACPM_LOG] 2bda2a62f PMLKIDLE 28 5a PMLKIDLE 1f b4 PMLKIDLE 24
+[   8.697521] [D] [ACPM_LOG] 2bda2a521 PMLKIDLE 23 5a PMLKIDLE 27 b4 PMLKIDLE 2
+[   8.698296] [D] [ACPM_LOG] 2bda2a411 PMLKACKL 29 5a PMLKACKL 28 b4 PMLKACKL 1f
+[   8.699076] [D] [ACPM_LOG] 2bda2a303 PMLKACKL 24 5a PMLKACKL 23 b4 PMLKACKL 27
+[   8.699857] [D] [ACPM_LOG] 2bda2a1f5 PMLKACKL 2 a2 PMLKACKH 29 fc PMLKACKH 28
+[   8.700633] [D] [ACPM_LOG] 2bda2a09f PMLKACKH 1f 5a PMLKACKH 24 b4 PMLKACKH 23
+[   8.701416] [D] [ACPM_LOG] 2bda29f91 PMLKACKH 27 5a PMLKACKH 2 aaed ent_soc+ 9
+[   8.702196] [D] [ACPM_LOG] 2bda1f3d5 ent_cpd- abcde230 28 nncpu_d- 0 8a nncpu_vd- 0
+[   8.703035] [D] [ACPM_LOG] 2bda1f324 nncpu_vd+ 0 1a0b sav-PDBGCLK 2 1bd4 nncpu_d+ 0
+[   8.703839] [D] [ACPM_LOG] 2bda1d5d0 ent_cpd+ abcde210 72 slc_slp- 0 1093d slc_slp+ c
+Core0:  (unknown b7febba3)
+Core1:  (unknown eefbbf56)
+Core2:  (unknown 527d51f3)
+Core3:  (unknown 87eff1ff)
+Core4:  (unknown 21fcb6ff)
+Core5:  (unknown 7a54f7e8)
+Core6:  (unknown d55d43dd)
+Core7:  (unknown 72e3feb0)
+[   8.721191] [DSS] Core0: 00004a0f / 00000000
+[   8.721671] [DSS] Core1: 0000460f / 00000000
+[   8.722151] [DSS] Core2: 0000460f / 00000000
+[   8.722631] [DSS] Core3: 0000460f / 00000000
+[   8.723136] [DSS] Core4: 0000460f / 00000000
+[   8.723617] [DSS] Core5: 0000460f / 00000000
+[   8.724098] [DSS] Core6: 0000460f / 00000000
+[   8.724581] [DSS] Core7: 0000460f / 00000000
+  reset message: APM Watchdog
+  RST_STAT: 0x4 - APM_CPU_WDTRESET
+  RST_STAT: 0x180000 - PIN_RESET | PO_RESET

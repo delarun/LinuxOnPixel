@@ -40,11 +40,38 @@ rm -rf "$here/tools/__pycache__"
 python3 "$here/tools/gen-tables.py"
 bash -n "$here/tools/sys-sleep-check.sh"
 
-echo "=== 2. git apply --check (individual patches on K/) ==="
-for p in "$here/patches/"0*.patch; do
-    echo "  Checking $(basename "$p")..."
-    git -C "$S" apply --check "$p"
+PATCHED_FILES=(
+    "drivers/soc/samsung/exynos-pmu.h"
+    "drivers/soc/samsung/gs101-pmu.c"
+    "drivers/soc/samsung/exynos-pmu.c"
+    "drivers/pinctrl/samsung/pinctrl-samsung.h"
+    "drivers/pinctrl/samsung/pinctrl-exynos.h"
+    "drivers/pinctrl/samsung/pinctrl-samsung.c"
+    "drivers/pinctrl/samsung/pinctrl-exynos.c"
+    "drivers/pinctrl/samsung/pinctrl-exynos-arm64.c"
+    "drivers/ufs/host/ufs-exynos.c"
+    "drivers/ufs/host/ufs-exynos.h"
+)
+
+echo "=== 2. Stacked patch check against clean index of K/ (0001..0006) + direct check of 0006 on K/ ==="
+for rel in "${PATCHED_FILES[@]}"; do
+    mkdir -p "$work/src/$(dirname "$rel")"
+    git -C "$S" show ":$rel" > "$work/src/$rel"
 done
+for p in "$here/patches/"0*.patch; do
+    name=$(basename "$p")
+    patch --batch -p1 --fuzz=0 -d "$work/src" < "$p" > /dev/null
+    echo "  $name: APPLIES CLEANLY (stacked, fuzz=0)"
+done
+if git -C "$S" apply --check "$here/patches/0006-"*.patch 2>/dev/null; then
+    echo "  0006: git apply --check on current K/ OK"
+elif git -C "$S" apply --reverse --check "$here/patches/0006-"*.patch 2>/dev/null; then
+    echo "  0006: ALREADY APPLIED in current K/"
+else
+    echo "  0006: FAILED git apply --check on current K/!" >&2
+    git -C "$S" apply --check "$here/patches/0006-"*.patch
+    exit 1
+fi
 
 echo "=== 3. Build out-of-tree modules (LLVM=1 W=1) ==="
 for mod_dir in sys-sleep-probe zumapro-sys-sleep; do
@@ -59,28 +86,7 @@ for ko in "$out/zumapro-sys-sleep-probe.ko" "$out/zumapro-sys-sleep.ko"; do
     modinfo "$ko" | grep -E '^(filename|description|vermagic|parm):'
 done
 
-echo "=== 4. Stacked patch apply + compile-check of patched kernel C files ==="
-PATCHED_FILES=(
-    "drivers/soc/samsung/exynos-pmu.h"
-    "drivers/soc/samsung/gs101-pmu.c"
-    "drivers/soc/samsung/exynos-pmu.c"
-    "drivers/pinctrl/samsung/pinctrl-samsung.h"
-    "drivers/pinctrl/samsung/pinctrl-exynos.h"
-    "drivers/pinctrl/samsung/pinctrl-samsung.c"
-    "drivers/pinctrl/samsung/pinctrl-exynos.c"
-    "drivers/pinctrl/samsung/pinctrl-exynos-arm64.c"
-    "drivers/ufs/host/ufs-exynos.c"
-    "drivers/ufs/host/ufs-exynos.h"
-)
-for rel in "${PATCHED_FILES[@]}"; do
-    mkdir -p "$work/src/$(dirname "$rel")"
-    cp "$S/$rel" "$work/src/$rel"
-done
-
-for p in "$here/patches/"0*.patch; do
-    echo "  Applying stacked $(basename "$p")..."
-    patch --batch -p1 --fuzz=0 -d "$work/src" < "$p"
-done
+echo "=== 4. Compile-check of stacked patched kernel C files ==="
 
 compile_staged() {
     local rel=$1
