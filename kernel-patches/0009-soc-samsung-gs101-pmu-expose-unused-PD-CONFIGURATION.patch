@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LinuxOnPixel deep-sleep <deep-sleep@local>
+Date: Mon, 21 Dec 2026 23:12:00 +0400
+Subject: [PATCH 6/6] soc: samsung: gs101-pmu: expose unused zuma PD CONFIGURATION and NOCL2AA diag regs
+
+During live SYS_SLEEP bring-up on Pixel 10a (stallion / zumapro), APM enters
+soc_sequencer_sleep_down cleanly once clusters 1 and 2 are powered down via
+CPD, but times out on the NOCL2AA PMLINK handshake (pdn_err 23, wait_bit
+0x154629a4 bit 6 = 0) while unused NOCL2AA client power domains (ISPFE, MFC,
+RGBP) remain powered on from the bootloader.
+
+Expose writable <PD>_CONFIGURATION registers (verified against Google's
+GPL-2.0 flexpmu_cal_local_zuma.h) in zuma_pmu_registers[]:
+  - NOCL2AA multimedia/ISP clients: ISPFE (0x2480), MFC (0x2080), RGBP (0x2100)
+  - Other unused multimedia/compute blocks: G2D (0x1e80), GDC (0x1f00),
+    GSE (0x1f80), MCSC (0x2000), TNR (0x2180), YUVP (0x2200), AUR (0x2300),
+    BW (0x2380), EH (0x2400), TPU (0x2500)
+
+Also expose read-only NOCL2AA diagnostic registers (0x2988 STATES, 0x29a0,
+0x29a4) in both zuma_pmu_registers[] and zuma_pmu_ro_registers[].
+
+Intentionally NEVER exposes CONFIGURATION for DPUB/DPUF0/DPUF1,
+G3D/EMBEDDED_G3D, AOC, HSI0/1/2, NOCL*, MISC, PERIC, CPUCL*, or MIF.
+
+Signed-off-by: LinuxOnPixel deep-sleep <deep-sleep@local>
+---
+ drivers/soc/samsung/gs101-pmu.c | 42 +++++++++++++++++++++++++++++++++
+ 1 file changed, 42 insertions(+)
+
+diff --git a/drivers/soc/samsung/gs101-pmu.c b/drivers/soc/samsung/gs101-pmu.c
+--- a/drivers/soc/samsung/gs101-pmu.c	2026-12-21 23:09:44.115143284 +0400
++++ b/drivers/soc/samsung/gs101-pmu.c	2026-12-21 23:09:44.115174501 +0400
+@@ -353,24 +353,40 @@
+ #define ZUMA_DPUB_STATUS		0x1d04
+ #define ZUMA_DPUF0_STATUS		0x1d84
+ #define ZUMA_DPUF1_STATUS		0x1e04
++#define ZUMA_G2D_CONFIGURATION		0x1e80
+ #define ZUMA_G2D_STATUS			0x1e84
++#define ZUMA_GDC_CONFIGURATION		0x1f00
+ #define ZUMA_GDC_STATUS			0x1f04
++#define ZUMA_GSE_CONFIGURATION		0x1f80
+ #define ZUMA_GSE_STATUS			0x1f84
++#define ZUMA_MCSC_CONFIGURATION		0x2000
+ #define ZUMA_MCSC_STATUS		0x2004
++#define ZUMA_MFC_CONFIGURATION		0x2080
+ #define ZUMA_MFC_STATUS			0x2084
++#define ZUMA_RGBP_CONFIGURATION		0x2100
+ #define ZUMA_RGBP_STATUS		0x2104
++#define ZUMA_TNR_CONFIGURATION		0x2180
+ #define ZUMA_TNR_STATUS			0x2184
++#define ZUMA_YUVP_CONFIGURATION		0x2200
+ #define ZUMA_YUVP_STATUS		0x2204
+ #define ZUMA_AOC_STATUS			0x2284
++#define ZUMA_AUR_CONFIGURATION		0x2300
+ #define ZUMA_AUR_STATUS			0x2304
++#define ZUMA_BW_CONFIGURATION		0x2380
+ #define ZUMA_BW_STATUS			0x2384
++#define ZUMA_EH_CONFIGURATION		0x2400
+ #define ZUMA_EH_STATUS			0x2404
++#define ZUMA_ISPFE_CONFIGURATION	0x2480
+ #define ZUMA_ISPFE_STATUS		0x2484
++#define ZUMA_TPU_CONFIGURATION		0x2500
+ #define ZUMA_TPU_STATUS			0x2504
+ #define ZUMA_NOCL0_STATUS		0x2804
+ #define ZUMA_NOCL1A_STATUS		0x2884
+ #define ZUMA_NOCL1B_STATUS		0x2904
+ #define ZUMA_NOCL2AA_STATUS		0x2984
++#define ZUMA_NOCL2AA_STATES		0x2988
++#define ZUMA_NOCL2AA_PMLINK0		0x29a0
++#define ZUMA_NOCL2AA_PMLINK1		0x29a4
+ #define ZUMA_NOCL2AB_STATUS		0x2a04
+ #define ZUMA_HSI0_STATUS		0x2a84
+ #define ZUMA_HSI1_STATUS		0x2b04
+@@ -432,7 +448,32 @@
+ 	regmap_reg_range(ZUMA_NOCL1A_STATUS, ZUMA_NOCL1A_STATUS),
+ 	regmap_reg_range(ZUMA_NOCL1B_STATUS, ZUMA_NOCL1B_STATUS),
+ 	regmap_reg_range(ZUMA_NOCL2AA_STATUS, ZUMA_NOCL2AA_STATUS),
++	regmap_reg_range(ZUMA_NOCL2AA_STATES, ZUMA_NOCL2AA_STATES),
++	regmap_reg_range(ZUMA_NOCL2AA_PMLINK0, ZUMA_NOCL2AA_PMLINK0),
++	regmap_reg_range(ZUMA_NOCL2AA_PMLINK1, ZUMA_NOCL2AA_PMLINK1),
+ 	regmap_reg_range(ZUMA_NOCL2AB_STATUS, ZUMA_NOCL2AB_STATUS),
++	/*
++	 * Writable PD CONFIGURATION registers for NOCL2AA clients that must be
++	 * powered down before SYS_SLEEP (flexpmu_cal_local_zuma.h).
++	 */
++	regmap_reg_range(ZUMA_ISPFE_CONFIGURATION, ZUMA_ISPFE_CONFIGURATION),
++	regmap_reg_range(ZUMA_MFC_CONFIGURATION, ZUMA_MFC_CONFIGURATION),
++	regmap_reg_range(ZUMA_RGBP_CONFIGURATION, ZUMA_RGBP_CONFIGURATION),
++	/*
++	 * Writable PD CONFIGURATION registers for other unused multimedia/compute
++	 * blocks. Never expose DPUB/DPUF*, G3D*, AOC, HSI*, NOCL*, MISC, PERIC,
++	 * CPUCL*, or MIF CONFIGURATION here.
++	 */
++	regmap_reg_range(ZUMA_G2D_CONFIGURATION, ZUMA_G2D_CONFIGURATION),
++	regmap_reg_range(ZUMA_GDC_CONFIGURATION, ZUMA_GDC_CONFIGURATION),
++	regmap_reg_range(ZUMA_GSE_CONFIGURATION, ZUMA_GSE_CONFIGURATION),
++	regmap_reg_range(ZUMA_MCSC_CONFIGURATION, ZUMA_MCSC_CONFIGURATION),
++	regmap_reg_range(ZUMA_TNR_CONFIGURATION, ZUMA_TNR_CONFIGURATION),
++	regmap_reg_range(ZUMA_YUVP_CONFIGURATION, ZUMA_YUVP_CONFIGURATION),
++	regmap_reg_range(ZUMA_AUR_CONFIGURATION, ZUMA_AUR_CONFIGURATION),
++	regmap_reg_range(ZUMA_BW_CONFIGURATION, ZUMA_BW_CONFIGURATION),
++	regmap_reg_range(ZUMA_EH_CONFIGURATION, ZUMA_EH_CONFIGURATION),
++	regmap_reg_range(ZUMA_TPU_CONFIGURATION, ZUMA_TPU_CONFIGURATION),
+ 	regmap_reg_range(ZUMA_HSI0_STATUS, ZUMA_HSI0_STATUS),
+ 	regmap_reg_range(ZUMA_HSI1_STATUS, ZUMA_HSI1_STATUS),
+ 	/* Pad retention release, wakeup masks/stats, durations */
+@@ -483,6 +524,9 @@
+ 	regmap_reg_range(ZUMA_NOCL1A_STATUS, ZUMA_NOCL1A_STATUS),
+ 	regmap_reg_range(ZUMA_NOCL1B_STATUS, ZUMA_NOCL1B_STATUS),
+ 	regmap_reg_range(ZUMA_NOCL2AA_STATUS, ZUMA_NOCL2AA_STATUS),
++	regmap_reg_range(ZUMA_NOCL2AA_STATES, ZUMA_NOCL2AA_STATES),
++	regmap_reg_range(ZUMA_NOCL2AA_PMLINK0, ZUMA_NOCL2AA_PMLINK0),
++	regmap_reg_range(ZUMA_NOCL2AA_PMLINK1, ZUMA_NOCL2AA_PMLINK1),
+ 	regmap_reg_range(ZUMA_NOCL2AB_STATUS, ZUMA_NOCL2AB_STATUS),
+ 	regmap_reg_range(ZUMA_HSI0_STATUS, ZUMA_HSI0_STATUS),
+ 	regmap_reg_range(ZUMA_HSI1_STATUS, ZUMA_HSI1_STATUS),
