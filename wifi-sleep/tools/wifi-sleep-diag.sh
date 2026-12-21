@@ -152,9 +152,9 @@ run_stage_a() {
         exit 1
     fi
 
-    local had_keep=0
+    had_keep=0
     [[ -e /etc/omamobile/wifi-keep-across-sleep ]] && had_keep=1
-    local old_ep_d3cold old_rp_d3cold old_ep_wake old_rp_wake
+    old_ep_d3cold="" old_rp_d3cold="" old_ep_wake="" old_rp_wake=""
     old_ep_d3cold=$(cat "/sys/bus/pci/devices/$EP/d3cold_allowed" 2>/dev/null || echo "")
     old_rp_d3cold=$(cat "/sys/bus/pci/devices/$RP/d3cold_allowed" 2>/dev/null || echo "")
     old_ep_wake=$(cat "/sys/bus/pci/devices/$EP/power/wakeup" 2>/dev/null || echo "")
@@ -208,7 +208,13 @@ run_stage_a() {
     rtcwake -m no -s "$SLEEP_SEC"
     systemctl suspend
 
-    sleep 2
+    # Ждём, пока сон действительно состоится: logind начинает его с задержкой (хуки, delay-блокировки),
+    # иначе снимок «после» и откат настроек случались бы ещё до засыпания (исправлено 21.12.2026).
+    local waited=0
+    while [[ $(cat /sys/power/suspend_stats/success) == "$ok_before" && $(cat /sys/power/suspend_stats/fail) == "$fail_before" && $waited -lt $((SLEEP_SEC * 2 + 60)) ]]; do
+        sleep 0.5; waited=$((waited + 1))
+    done
+    sleep 3
     echo "=== Post-sleep snapshot ==="
     echo "suspend_stats: success $(cat /sys/power/suspend_stats/success) (was $ok_before), fail $(cat /sys/power/suspend_stats/fail) (was $fail_before)"
     echo "pm_wakeup_irq: $(cat /sys/power/pm_wakeup_irq 2>/dev/null || echo '?')"

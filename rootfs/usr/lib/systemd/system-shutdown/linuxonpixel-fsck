@@ -1,0 +1,15 @@
+#!/bin/sh
+# LinuxOnPixel: проверка корневой ext4 на выключении. systemd-shutdown запускает этот файл
+# после того, как все файловые системы отмонтированы или перемонтированы только на чтение,
+# прямо перед перезагрузкой. Проверка идёт, только если в суперблоке записаны ошибки
+# («clean with errors») и корень действительно только на чтение. Вывод уходит в журнал ядра
+# (после загрузки виден в /sys/fs/pstore/console-ramoops-0). Проверка занимает около секунды.
+dev=/dev/mapper/linuxroot
+say() { echo "linuxonpixel-fsck: $*" > /dev/kmsg; }
+[ -b "$dev" ] || exit 0
+grep -q "^$dev / ext4 ro" /proc/mounts || { say "root is not read-only, skipped"; exit 0; }
+/usr/bin/dumpe2fs -h "$dev" 2>/dev/null | grep -q '^Filesystem state:.*errors' || exit 0
+say "errors recorded in the superblock, running e2fsck -fy"
+/usr/bin/e2fsck -fy "$dev" 2>&1 | tail -12 | while read -r l; do say "$l"; done
+say "state now: $(/usr/bin/dumpe2fs -h "$dev" 2>/dev/null | sed -n 's/^Filesystem state: *//p')"
+exit 0

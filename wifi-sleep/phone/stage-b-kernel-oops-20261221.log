@@ -1,0 +1,107 @@
+[  667.572990] pixel kernel: ieee80211 phy4: send_key_to_dongle: wsec_key error (-5)
+[  667.573153] pixel kernel: ieee80211 phy4: brcmf_fil_cmd_data: bus is down. we have nothing to do.
+[  667.573289] pixel kernel: ieee80211 phy4: send_key_to_dongle: wsec_key error (-5)
+[  667.668060] pixel kernel: cpif: pcie_send_ap2cp_irq: Reserve doorbell interrupt: PCI not powered on
+[  667.669926] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake disabled for irq 91
+[  667.670234] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake enabled for irq 91
+[  667.680060] pixel kernel: zuma-pcie-phy 12140000.phy: external PLL lock 1, PLL lock 1, CDR lock 1, OC done 1
+[  667.708048] pixel kernel: gs201-pcie-cp 12100000.pcie: DBI ID 0xa5a5144d
+[  667.719312] pixel kernel: gs201-pcie-cp 12100000.pcie: link up: Gen3 x2 (target Gen3), try 1
+[  667.719626] pixel kernel: gs201-pcie-cp 12100000.pcie: iATU: config 0x0000000040ffe000 to bus 1, memory 0x40000000 to PCI 0x40000000 (16320 KiB)
+[  667.719861] pixel kernel: gs201-pcie-cp 12100000.pcie: bus already registered, MSI re-armed, root port windows restored
+[  667.780983] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake disabled for irq 91
+[  667.781448] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake enabled for irq 91
+[  667.836604] pixel kernel: gs201-pcie-cp 12100000.pcie: link down, PHY powered down
+[  668.065353] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake disabled for irq 91
+[  668.066359] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake enabled for irq 91
+[  668.080232] pixel kernel: zuma-pcie-phy 12140000.phy: external PLL lock 1, PLL lock 1, CDR lock 1, OC done 1
+[  668.101430] pixel kernel: gs201-pcie-cp 12100000.pcie: DBI ID 0xa5a5144d
+[  668.116108] pixel kernel: gs201-pcie-cp 12100000.pcie: link up: Gen3 x2 (target Gen3), try 1
+[  668.116941] pixel kernel: gs201-pcie-cp 12100000.pcie: iATU: config 0x0000000040ffe000 to bus 1, memory 0x40000000 to PCI 0x40000000 (16320 KiB)
+[  668.117453] pixel kernel: gs201-pcie-cp 12100000.pcie: bus already registered, MSI re-armed, root port windows restored
+[  668.172031] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake disabled for irq 91
+[  668.172777] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake enabled for irq 91
+[  668.208046] pixel kernel: brcmfmac: brcmf_msgbuf_delete_flowring: timed out waiting for txstatus
+[  668.224130] pixel kernel: gs201-pcie-cp 12100000.pcie: link down, PHY powered down
+[  668.361974] pixel kernel: brcmfmac: brcmf_fw_alloc_request: using brcm/brcmfmac4383-pcie for chip BCM4383/2
+[  669.396094] pixel kernel: brcmfmac: brcmf_c_process_txcap_blob: TxCap blob found, loading
+[  669.404070] pixel kernel: brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4383/2 wl0: Jul 23 2026 11:40:38 version 20.25.929.120 (g929dded) FWID 01-76b9bab7
+[  669.648270] pixel kernel: brcmfmac 0000:01:00.0 wlp1s0: renamed from wlan0
+[  671.904069] pixel kernel: ieee80211 phy4: brcmf_p2p_create_p2pdev: timeout occurred
+[  671.905130] pixel kernel: ieee80211 phy4: brcmf_cfg80211_add_iface: add iface p2p-dev-wlp1s0 type 10 failed: err=-5
+[  676.752134] pixel kernel: Unable to handle kernel paging request at virtual address 00000171821982c8
+[  676.752643] pixel kernel: Mem abort info:
+[  676.754013] pixel kernel:   ESR = 0x0000000096000004
+[  676.754706] pixel kernel:   EC = 0x25: DABT (current EL), IL = 32 bits
+[  676.804087] pixel kernel:   SET = 0, FnV = 0
+[  676.818967] pixel kernel:   EA = 0, S1PTW = 0
+[  676.834340] pixel kernel:   FSC = 0x04: level 0 translation fault
+[  676.834996] pixel kernel: Data abort info:
+[  676.849617] pixel kernel:   ISV = 0, ISS = 0x00000004, ISS2 = 0x00000000
+[  676.850200] pixel kernel:   CM = 0, WnR = 0, TnD = 0, TagAccess = 0
+[  676.864728] pixel kernel:   GCS = 0, Overlay = 0, DirtyBit = 0
+[  676.879873] pixel kernel: user pgtable: 4k pages, 48-bit VAs, pgdp=0000000886b6e000
+[  676.894931] pixel kernel: [00000171821982c8] pgd=0000000000000000, p4d=0000000000000000
+[  676.910004] pixel kernel: Internal error: Oops: 0000000096000004 [#1]  SMP
+[  676.925050] pixel kernel: Modules linked in: brcmfmac_wcc(O) brcmfmac(O) gnssif gnss_spi cpif shm_ipc pcie_gs201_cp aoc_char_dev panel_google_tg4c(O) aoc_alsa_dev brcmutil cfg80211 backlight snd_soc_tas2781_i2c aoc_channel_dev snd_soc_tas2781_fmwlib hci_uart snd_soc_tas2781_comlib_i2c aoc_alsa_dev_util gs201_csis snd_soc_tas2781_comlib btqca nxp_nci_i2c btbcm snd_soc_core nxp_nci bluetooth videobuf2_v4l2 panthor snd_pcm_dmaengine nci ecdh_generic snd_compress videobuf2_dma_contig imx386 cs40l26_vibra ecc s5kgn1 gs_decon lc898129 drm_gpuvm nfc snd_pcm videobuf2_memops v4l2_cci v4l2_fwnode cs_dsp drm_exec kpp snd_timer gpu_sched phy_gs201_mipi_dcphy_rx aoc_core gs_dsim_cmd drm_dma_helper videobuf2_common snd ff_memless mailbox_wc max77779_charger v4l2_async soundcore rfkill videodev max77779_battery tcpci_maxim mc gs201_aoc_sysmmu tcpci focaltech_ft3658 tcpm pcie_gs201 crc_ccitt phy_zuma_pcie slg51002_regulator leds_lm3644 rt6160_regulator gsa gpio_s2mpg13 clk_acpm goodix_fp gs101_acpm_tmu trusty_virtio trusty_ipc trusty_log
+[  676.940439] pixel kernel:  trusty_core fuse dm_mod f2fs nbd [last unloaded: brcmfmac]
+[  676.940538] pixel kernel: CPU: 4 UID: 0 PID: 782 Comm: NetworkManager Tainted: G S         O        7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89 #1 PREEMPT 
+[  676.940623] pixel kernel: Tainted: [S]=CPU_OUT_OF_SPEC, [O]=OOT_MODULE
+[  676.940704] pixel kernel: Hardware name: Google Pixel 10a (DT)
+[  676.940798] pixel kernel: pstate: a3400005 (NzCv daif +PAN -UAO +TCO +DIT -SSBS BTYPE=--)
+[  676.940879] pixel kernel: pc : kfree+0x4c/0x33c
+[  676.940958] pixel kernel: lr : cfg80211_rdev_free_wowlan+0x40/0xb0 [cfg80211]
+[  676.941056] pixel kernel: sp : ffff8000813e36e0
+[  676.941177] pixel kernel: x29: ffff8000813e3700 x28: ffff0008072bc100 x27: ffff8000813e38d0
+[  676.941257] pixel kernel: x26: ffff000806a66c00 x25: 0000000000000000 x24: ffffdc7010933000
+[  676.941336] pixel kernel: x23: ffff8000813e3a08 x22: 0000000000000000 x21: 000000000000002b
+[  676.941453] pixel kernel: x20: 0000000000000408 x19: ffff00080f270000 x18: 0000000000000000
+[  676.941551] pixel kernel: x17: 0000000000000000 x16: ffffdc7084140a54 x15: ffffdc7085091a30
+[  676.941648] pixel kernel: x14: 000000000000001f x13: 0000000000000000 x12: 000000000000000c
+[  676.941745] pixel kernel: x11: 0000000000000005 x10: ffffc1ffc0000000 x9 : 000000fdc708660b
+[  676.941855] pixel kernel: x8 : ffffdc708660b1d0 x7 : 0000000000000000 x6 : 0000000000000001
+[  676.941979] pixel kernel: x5 : ffff00082269ce68 x4 : 0000000000000000 x3 : ffffdc7010d2dae8
+[  676.942052] pixel kernel: x2 : 0000000000000028 x1 : fffffdffe0021600 x0 : 00000171821982c0
+[  676.942150] pixel kernel: Call trace:
+[  676.942233] pixel kernel:  kfree+0x4c/0x33c (P)
+[  676.942313] pixel kernel:  cfg80211_rdev_free_wowlan+0x40/0xb0 [cfg80211]
+[  676.942405] pixel kernel:  nl80211_set_wowlan+0x560/0x578 [cfg80211]
+[  676.942509] pixel kernel:  genl_family_rcv_msg_doit+0xdc/0x138
+[  676.942588] pixel kernel:  genl_rcv_msg+0x200/0x208
+[  676.942717] pixel kernel:  netlink_rcv_skb+0x118/0x130
+[  676.942796] pixel kernel:  genl_rcv+0x34/0x4c
+[  676.942874] pixel kernel:  netlink_unicast+0x264/0x400
+[  676.942965] pixel kernel:  netlink_sendmsg+0x270/0x358
+[  676.943047] pixel kernel:  ____sys_sendmsg+0x1c4/0x288
+[  676.943112] pixel kernel:  __sys_sendmsg+0x10c/0x18c
+[  676.943215] pixel kernel:  __arm64_sys_sendmsg+0x24/0x30
+[  676.943288] pixel kernel:  invoke_syscall+0x48/0xf4
+[  676.943392] pixel kernel:  el0_svc_common+0x80/0xd4
+[  676.943470] pixel kernel:  do_el0_svc+0x1c/0x28
+[  676.943549] pixel kernel:  el0_svc+0x3c/0x94
+[  676.943627] pixel kernel:  el0t_64_sync_handler+0x68/0xdc
+[  676.943705] pixel kernel:  el0t_64_sync+0x198/0x19c
+[  676.943793] pixel kernel: Code: 8b090009 f2d83fea d34cfd29 8b091940 (f9400409) 
+[  676.944042] pixel kernel: ---[ end trace 0000000000000000 ]---
+[  697.796123] pixel kernel: cpif: pcie_send_ap2cp_irq: Reserve doorbell interrupt: PCI not powered on
+[  697.800258] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake disabled for irq 91
+[  697.801561] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake enabled for irq 91
+[  697.808356] pixel kernel: zuma-pcie-phy 12140000.phy: external PLL lock 1, PLL lock 1, CDR lock 1, OC done 1
+[  697.832035] pixel kernel: gs201-pcie-cp 12100000.pcie: DBI ID 0xa5a5144d
+[  697.844061] pixel kernel: gs201-pcie-cp 12100000.pcie: link up: Gen3 x2 (target Gen3), try 1
+[  697.844926] pixel kernel: gs201-pcie-cp 12100000.pcie: iATU: config 0x0000000040ffe000 to bus 1, memory 0x40000000 to PCI 0x40000000 (16320 KiB)
+[  697.845671] pixel kernel: gs201-pcie-cp 12100000.pcie: bus already registered, MSI re-armed, root port windows restored
+[  697.908408] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake disabled for irq 91
+[  697.909566] pixel kernel: samsung-pinctrl 154e0000.pinctrl: wake enabled for irq 91
+[  697.964310] pixel kernel: gs201-pcie-cp 12100000.pcie: link down, PHY powered down
+[  717.640046] pixel kernel: ------------[ cut here ]------------
+[  717.640254] pixel kernel: WARNING: fs/dcache.c:2145 at __d_instantiate+0x17c/0x1f0, CPU#4: sshd-session/6844
+[  717.640361] pixel kernel: Modules linked in: brcmfmac_wcc(O) brcmfmac(O) gnssif gnss_spi cpif shm_ipc pcie_gs201_cp aoc_char_dev panel_google_tg4c(O) aoc_alsa_dev brcmutil cfg80211 backlight snd_soc_tas2781_i2c aoc_channel_dev snd_soc_tas2781_fmwlib hci_uart snd_soc_tas2781_comlib_i2c aoc_alsa_dev_util gs201_csis snd_soc_tas2781_comlib btqca nxp_nci_i2c btbcm snd_soc_core nxp_nci bluetooth videobuf2_v4l2 panthor snd_pcm_dmaengine nci ecdh_generic snd_compress videobuf2_dma_contig imx386 cs40l26_vibra ecc s5kgn1 gs_decon lc898129 drm_gpuvm nfc snd_pcm videobuf2_memops v4l2_cci v4l2_fwnode cs_dsp drm_exec kpp snd_timer gpu_sched phy_gs201_mipi_dcphy_rx aoc_core gs_dsim_cmd drm_dma_helper videobuf2_common snd ff_memless mailbox_wc max77779_charger v4l2_async soundcore rfkill videodev max77779_battery tcpci_maxim mc gs201_aoc_sysmmu tcpci focaltech_ft3658 tcpm pcie_gs201 crc_ccitt phy_zuma_pcie slg51002_regulator leds_lm3644 rt6160_regulator gsa gpio_s2mpg13 clk_acpm goodix_fp gs101_acpm_tmu trusty_virtio trusty_ipc trusty_log
+[  717.640576] pixel kernel:  trusty_core fuse dm_mod f2fs nbd [last unloaded: brcmfmac]
+[  717.640660] pixel kernel: CPU: 4 UID: 0 PID: 6844 Comm: sshd-session Tainted: G S    D    O        7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89 #1 PREEMPT 
+[  717.640748] pixel kernel: Tainted: [S]=CPU_OUT_OF_SPEC, [D]=DIE, [O]=OOT_MODULE
+[  717.640835] pixel kernel: Hardware name: Google Pixel 10a (DT)
+[  717.640913] pixel kernel: pstate: 23400005 (nzCv daif +PAN -UAO +TCO +DIT -SSBS BTYPE=--)
+[  717.640998] pixel kernel: pc : __d_instantiate+0x17c/0x1f0
+[  717.641082] pixel kernel: lr : d_instantiate+0x44/0x68
+[  717.641162] pixel kernel: sp : ffff800087753cd0
