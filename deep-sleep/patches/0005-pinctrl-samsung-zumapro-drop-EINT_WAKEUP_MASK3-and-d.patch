@@ -1,0 +1,125 @@
+From: LinuxOnPixel Deep-Sleep Project <noreply@local>
+Date: Mon, 21 Dec 2026 21:30:00 +0400
+Subject: [PATCH 5/5] pinctrl: samsung: zumapro: drop EINT_WAKEUP_MASK3 and
+ deduplicate PMU wake mask writes
+
+Fixes the 6x "tensor_sec_reg_write(): SMC failed: -22" warnings seen on
+every suspend (s2idle and deep) after applying Patches 0001/0002 on
+Google Pixel 10a (stallion / Tensor G4 / zumapro).
+
+Root cause verified against mainline drivers + hardware telemetry:
+1. gs101_pinctrl_set_eint_wakeup_mask() calls regmap_write() (non-atomic
+   SMC_CMD_PRIV_REG 0x82000504, PRIV_REG_OPTION_WRITE = 1, identical to
+   Google's exynos_pmu_write() -> set_priv_reg()) for offsets 0x3a80,
+   0x3a84 and 0x3a88 when eint_num_wakeup_reg == 3.
+2. On zumapro there are only 58 wakeup EINT lines (gpa0..10 = 0..49,
+   gpa5 = 50..57), which fit in 0x3a80 (bits 0..31) and 0x3a84 (bits
+   0..25; bits 26..31 read back 0). Both 0x3a80 (0xfffbffff -> gpa4-0
+   Power) and 0x3a84 (0x02ffffdf -> gpa8-3 USB-PD + gpa5-6 BT host wake)
+   succeed. Offset 0x3a88 (EINT_WAKEUP_MASK3) is outside zumapro's EL3
+   SMC allowlist and returns -EINVAL (-22); Google's stock kernel never
+   logged this because set_priv_reg() ignores res.a0.
+3. Because samsung_pinctrl_suspend() calls drvdata->suspend(bank) once
+   per bank, the 6 EINT_TYPE_WKUP banks with interrupt-controller on
+   stallion (gpa4/6/7/8 on pinctrl_alive, gpn0 on pinctrl_custom_alive,
+   gpa5 on pinctrl_far_alive) each called gs101_pinctrl_set_eint_wakeup_mask(),
+   producing exactly 6 x SMC -22 failures per suspend.
+
+Fix:
+- Set zumapro_wkup_irq_chip.eint_num_wakeup_reg = 2 (0x3a80..0x3a84 only)
+  and bound gs101_wkup_irq_set_wake() by our_chip->eint_num_wakeup_reg.
+- Call exynos_set_wakeup() only once per controller (on the first
+  EINT_TYPE_WKUP bank with irq_chip) in gs101_pinctrl_suspend(), matching
+  Google's pinctrl-exynos.c while still configuring the analog filter on
+  every wakeup bank.
+- Mark ZUMA_EINT_WAKEUP_MASK3 (0x3a88) read-only in zuma_pmu_ro_registers[]
+  so diagnostics can still read it while accidental writes are caught by
+  regmap instead of hitting EL3 with -EINVAL.
+
+Applies on top of Patches 0001 + 0002.
+
+Signed-off-by: LinuxOnPixel Deep-Sleep Project <noreply@local>
+---
+
+diff --git a/drivers/pinctrl/samsung/pinctrl-exynos.c b/drivers/pinctrl/samsung/pinctrl-exynos.c
+--- a/drivers/pinctrl/samsung/pinctrl-exynos.c
++++ b/drivers/pinctrl/samsung/pinctrl-exynos.c
+@@ -477,12 +477,14 @@
+ #define BITS_PER_U32 32
+ static int gs101_wkup_irq_set_wake(struct irq_data *irqd, unsigned int on)
+ {
++	struct exynos_irq_chip *our_chip =
++		to_exynos_irq_chip(irq_data_get_irq_chip(irqd));
+ 	struct samsung_pin_bank *bank = irq_data_get_irq_chip_data(irqd);
+ 	struct samsung_pinctrl_drv_data *d = bank->drvdata;
+ 	u32 bit, wakeup_reg, shift;
+ 
+ 	bit = bank->eint_num + irqd->hwirq;
+-	if (bit >= MAX_WAKEUP_REG * BITS_PER_U32) {
++	if (bit >= our_chip->eint_num_wakeup_reg * BITS_PER_U32) {
+ 		dev_dbg(d->dev, "wake mask unsupported for %s-%lu (eint_num=%u)\n",
+ 			bank->name, irqd->hwirq, bank->eint_num);
+ 		return 0;
+@@ -681,7 +683,8 @@
+ 
+ /*
+  * Tensor G4 (zumapro) wakeup EINT chip: uses hardware eint_num offsets
+- * (pinctrl-gs.c) and writes PMU EINT_WAKEUP_MASK(0..2) at 0x3a80..0x3a88.
++ * (pinctrl-gs.c) and writes PMU EINT_WAKEUP_MASK(0..1) at 0x3a80..0x3a84.
++ * zumapro has 58 wakeup EINTs (0..57); EL3 rejects writes to 0x3a88 (-EINVAL).
+  */
+ static const struct exynos_irq_chip zumapro_wkup_irq_chip __initconst = {
+ 	.chip = {
+@@ -697,7 +700,7 @@
+ 	.eint_con = EXYNOS7_WKUP_ECON_OFFSET,
+ 	.eint_mask = EXYNOS7_WKUP_EMASK_OFFSET,
+ 	.eint_pend = EXYNOS7_WKUP_EPEND_OFFSET,
+-	.eint_num_wakeup_reg = 3,
++	.eint_num_wakeup_reg = 2,
+ 	.eint_wake_mask_reg = GS101_EINT_WAKEUP_MASK,
+ 	.set_eint_wakeup_mask = gs101_pinctrl_set_eint_wakeup_mask,
+ };
+@@ -922,6 +925,19 @@
+ 	return 0;
+ }
+ 
++static bool exynos_is_first_wkup_bank(struct samsung_pin_bank *bank)
++{
++	struct samsung_pinctrl_drv_data *d = bank->drvdata;
++
++	for (unsigned int i = 0; i < d->nr_banks; i++) {
++		struct samsung_pin_bank *b = &d->pin_banks[i];
++
++		if (b->eint_type == EINT_TYPE_WKUP && b->irq_chip)
++			return b == bank;
++	}
++	return false;
++}
++
+ static void exynos_set_wakeup(struct samsung_pin_bank *bank)
+ {
+ 	struct exynos_irq_chip *irq_chip;
+@@ -993,7 +1009,8 @@
+ 		pr_debug("%s: save    mask %#010x\n",
+ 			 bank->name, save->eint_mask);
+ 	} else if (bank->eint_type == EINT_TYPE_WKUP) {
+-		exynos_set_wakeup(bank);
++		if (exynos_is_first_wkup_bank(bank))
++			exynos_set_wakeup(bank);
+ 		if (pm_suspend_target_state != PM_SUSPEND_TO_IDLE)
+ 			exynos_eint_set_filter(bank, EXYNOS_FLTCON_ANALOG);
+ 	}
+diff --git a/drivers/soc/samsung/gs101-pmu.c b/drivers/soc/samsung/gs101-pmu.c
+--- a/drivers/soc/samsung/gs101-pmu.c
++++ b/drivers/soc/samsung/gs101-pmu.c
+@@ -486,6 +486,8 @@
+ 	regmap_reg_range(ZUMA_NOCL2AB_STATUS, ZUMA_NOCL2AB_STATUS),
+ 	regmap_reg_range(ZUMA_HSI0_STATUS, ZUMA_HSI0_STATUS),
+ 	regmap_reg_range(ZUMA_HSI1_STATUS, ZUMA_HSI1_STATUS),
++	/* zumapro has 58 wakeup EINTs (0..57); EL3 rejects writes to 0x3a88 (-EINVAL) */
++	regmap_reg_range(ZUMA_EINT_WAKEUP_MASK3, ZUMA_EINT_WAKEUP_MASK3),
+ 	regmap_reg_range(GS101_RST_STAT, GS101_RST_STAT),
+ };
+ 
+-- 
+2.47.0

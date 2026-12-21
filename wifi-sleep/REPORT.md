@@ -184,55 +184,90 @@ sudo bash wifi-sleep-diag.sh --test-stage-a --sec 30 --no-d3cold --wowlan | tee 
 
 ---
 
-### Этап B — Сохранение прошивки и ассоциации с AP в `s2idle` (только модуль `brcmfmac.ko`)
+### Этап B — Сохранение прошивки и ассоциации с AP в `s2idle` (только модули `brcmfmac.ko` + `brcmfmac-wcc.ko`)
 
-**Цель:** устранить обе причины из §2.2 — получить стабильный `hot resume` без `probing again` и сохранить ассоциацию с AP во время `s2idle`.
+#### Результаты первого прогона на телефоне (21.12.2026) и разбор двух падений
 
-**Готовые файлы:**
-- [`patches/0001-wifi-brcmfmac-pcie-restore-BAR-windows-and-check-sha.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0001-wifi-brcmfmac-pcie-restore-BAR-windows-and-check-sha.patch):
-  - в `brcmf_pcie_pm_leave_D3()` **сначала** восстанавливает `BAR0_WINDOW` (`brcmf_pcie_select_core(BCMA_CORE_PCIE2)`), `BAR1_WINDOW` (`brcmf_pcie_tcm_win_reset`), `srpwr_request` и `set_bar_coherent`;
-  - отсекает `0xffffffff` (мёртвый линк);
-  - считает прошивку живой, если `intmask != 0` **или** указатель shared-RAM в `(ramsize - 4)` совпадает с `devinfo->shared.tcm_base_address`, и печатает диагностику `resume check: intmask=... shared_addr=... alive=...` в `dev_dbg`;
-  - добавляет параметр модуля `pcie_no_d3=0|1` (по умолчанию `0`), выставляющий `PCI_DEV_FLAGS_NO_D3` на случай, если на железе подтвердится `H3`.
-- [`patches/0002-wifi-brcmfmac-support-WIPHY_WOWLAN_ANY-and-suspend-t.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0002-wifi-brcmfmac-support-WIPHY_WOWLAN_ANY-and-suspend-t.patch):
-  - объявляет `WIPHY_WOWLAN_ANY`, даже если прошивка не имеет legacy-iovar `"wowl"`;
-  - в `brcmf_configure_wowl()` при `wowl->any` держит `arpoe`/`ndoe` включёнными, ставит `PM_MAX`, `bcn_li_dtim` (параметр `suspend_bcn_li_dtim`, по умолчанию `3`), `nd_ra_filter_enable=1` и unicast-only `pkt_filter` (ID 100, `dst[0] & 1 == 0`, `allmulti=0`, параметр `suspend_pkt_filter`, по умолчанию `1`);
-  - аккуратно возвращает прежние настройки в `brcmf_cfg80211_resume()`.
-- [`proposed/90-wifi-sleep-wowlan.conf`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/proposed/90-wifi-sleep-wowlan.conf) — drop-in для NetworkManager (`wifi.powersave=3`, `wifi.wake-on-wlan=0x2` = `ANY`, проверено по `/usr/include/libnm/nm-setting-wireless.h` `[V]`).
-- [`proposed/omamobile-stallion-wifi.wowlan`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/proposed/omamobile-stallion-wifi.wowlan) — обновлённый хук `systemd-sleep` с логированием `hot resume` / `wake_irq` и автооткатом в режим unload/reload при сбое.
+- **Этап A (`[V]`, [`phone/diag-info-20261221.txt`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/phone/diag-info-20261221.txt)):** подтверждено `NoSoftRst+` у обоих (`0000:00:00.0` и `0000:01:00.0`), `PME(D0+,D1+,D2+,D3hot+,D3cold+)` у BCM4383, окна `BAR0_WIN=0x18001000`, `BAR1_WIN=0x00800000`, `PMCSR=0x4008` **сохраняются без изменений** до и после сна, `D3 ACK by shared-memory mailbox after 7543 us`. Гипотеза **`H1` полностью подтверждена**.
+- **Этап B, прогон 1 (`[V]`, [`phone/stage-b-first-20261221.log`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/phone/stage-b-first-20261221.log)):** `resume check: intmask=0x00000000 shared_addr=0x0081acf4 (expect 0x0081acf4) alive=1` → `hot resume`. По консоли прошивки BCM4383 спокойно прожил весь 45-секундный сон (`wl0 wlc_sdb_check_and_do_nonrsdb_switch` каждые 1.024 с до `000047.040`). Но в момент возобновления (`000047.347`) произошли два события:
+  1. **Падение ядра через 9 с ([`phone/stage-b-kernel-oops-20261221.log`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/phone/stage-b-kernel-oops-20261221.log)) — ПРИЧИНА НАЙДЕНА И ДОКАЗАНА ПО КОДУ `[V]`:**
+     - Перед сном `NetworkManager` настроил `NL80211_CMD_SET_WOWLAN` → `nl80211_set_wowlan()` ([`net/wireless/nl80211.c:16009-16015`](file:///home/delarun/Projects/LinuxOnPixel/build/cache/ubuntu-mobile/kernel/sources/net/wireless/nl80211.c#L16009-L16015)) выделил `rdev->wiphy.wowlan_config` через `kmemdup()`.
+     - После краша прошивки `brcmf_fw_crashed()` → `brcmf_core_bus_reset()` → **`brcmf_pcie_reset()`** ([`pcie.c:2166-2207`](file:///home/delarun/Projects/LinuxOnPixel/build/cache/ubuntu-mobile/kernel/sources/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c#L2166-L2207)) вызвал `brcmf_detach(dev)` **без `brcmf_free(dev)` (`wiphy_free`)**, то есть **повторно использовал тот же самый `struct wiphy` (`phy4`)**!
+     - Внутри `brcmf_cfg80211_detach()` → **`wiphy_unregister()`** ([`net/wireless/core.c:1379`](file:///home/delarun/Projects/LinuxOnPixel/build/cache/ubuntu-mobile/kernel/sources/net/wireless/core.c#L1379)) вызвался `cfg80211_rdev_free_wowlan(rdev)` ([`net/wireless/core.h:149-167`](file:///home/delarun/Projects/LinuxOnPixel/build/cache/ubuntu-mobile/kernel/sources/net/wireless/core.h#L149-L167)), который выполнил `kfree(rdev->wiphy.wowlan_config)`, **НО НЕ ОБНУЛИЛ `rdev->wiphy.wowlan_config = NULL`** (в отличие от `rdev->coalesce = NULL` на соседней строке `core.c:1381`!).
+     - После перезагрузки прошивки на том же `phy4` висел **висячий указатель** `phy4->wowlan_config` на уже переиспользованный SLUB-объект. Через ~7 с `NetworkManager` снова отправил `NL80211_CMD_SET_WOWLAN` → `cfg80211_rdev_free_wowlan()` прочитал мусорный указатель `0x00000171821982c0` и передал его в `kfree+0x4c/0x33c`, вызвав Oops и повреждение SLUB (каскад `alloc_inode` / `__d_instantiate`).
+     - **Исправление в Патче `0002` (работает одним `brcmfmac.ko` без перепрошивки `cfg80211.ko`):** сразу после `wiphy_unregister(cfg->wiphy)` в `brcmf_cfg80211_detach()` и на ветке `wiphy_unreg_out:` в `brcmf_cfg80211_attach()` принудительно выставляется `cfg->wiphy->wowlan_config = NULL`; в `brcmf_free_wiphy()` обнуляются все освобождённые указатели (`wowlan`, `iface_combinations`, `bands[*]`); в `brcmf_cfg80211_resume()` при `bus_if->state != BRCMF_BUS_UP` безопасно сбрасываются флаги `cfg->wowl.*` без iovar-запросов. *(Заодно зафиксирован upstream-баг в `net/wireless/core.h:165`: не хватает `rdev->wiphy.wowlan_config = NULL;`.)*
+  2. **Падение прошивки — уточнено на прогонах B1 и B1+`pcie_no_d3=1` ([`phone/wifi-step-b1.txt`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/phone/wifi-step-b1.txt), [`phone/wifi-step-b1-nod3.txt`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/phone/wifi-step-b1-nod3.txt), [`phone/timing-b1-20261221.txt`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/phone/timing-b1-20261221.txt)) — прошивка падает при ВХОДЕ в D3, сразу после `D3 ACK`, ещё до заморозки `[V + I]`:**
+     - В обоих прогонах (`pcie_no_d3=0` и `pcie_no_d3=1`) уже на **`resume step 2/5`** (до `hostready` и любых действий при пробуждении) прочитано **`dtoh_mb=0x10000003`**, а отметка времени краша в консоли прошивки `000012.452` совпадает с моментом `D3 ACK` (через ~12,4 с после загрузки прошивки) `[V]`. Значит, `PCI_D3hot` и `hostready` при пробуждении не являются причиной этого трапа, а падение происходит **при входе в D3** (и на штатном драйвере «device lost its state» может быть следствием того же трапа).
+     - **Расшифровка `dtoh_mb=0x10000003` по [`ref/bcmdhd4383/bcmpcie.h:514-532`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/ref/bcmdhd4383/bcmpcie.h#L514-L532) `[V]`:**
+       - `0x00000001` = **`D2H_DEV_D3_ACK`**
+       - `0x00000002` = **`D2H_DEV_DS_ENTER_REQ`** (запрос входа в Deep Sleep!)
+       - `0x10000000` = **`D2H_DEV_FWHALT`** (трап прошивки; бит `0x00100000` `DS_ACK_TIMEOUT` = 0).
+     - **Расшифровка `flags=0x70050107` по [`bcmpcie.h:47-121`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/ref/bcmdhd4383/bcmpcie.h#L47-L121) `[V]`:** `VERSION_7 | ASSERT_BUILT | DMA_INDEX | D2H_SYNC_XORCSUM | HOSTRDY_SUPPORT (0x10000000) | NO_OOB_DW (0x20000000) | INBAND_DS (0x40000000)`, `SHARED_DAR (0x80000000) = 0`.
+     - **Кто обращается к `0x18001ffc` — проверено по [`ref/bcmdhd4383/hndsoc.h:125, 128`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/ref/bcmdhd4383/hndsoc.h#L125-L128) и [`aidmp.h:380, 401`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/ref/bcmdhd4383/aidmp.h#L380-L401) `[V + I]`:**
+       - `CoreID: 135` (`0x18106000`) = **`APB_BRIDGE_ID` (`0x135`)**; `CoreID: 31` (`0x1813a000`) = **`ADB_BRIDGE_ID` (`0x031`, Asynchronous Domain Bridge между `DMN1_ARMBP` и `DMN0_PCIE`)** `[V]`.
+       - `status=0x1` = **`AIELS_SLAVE_ERR`**, `flags=0x01111100` → бит 24 (`AXI_ERRLOG_FLAGS_WRITE_REQ`) = **1 (ЗАПИСЬ!)** в `0x18001ffc` (`PCIE2` `0x18001000 + 0xffc`) `[V]`.
+       - Мастер транзакции — **собственный ARM CPU прошивки (`main_thread`, `pc 72c6fa, lr 72b877`)**, который получил `TRAP 4`, `dfsr=0x1c06` (Imprecise External Abort on Write, `dfar=0`); `axi id` `0x00010001` (вход ADB-моста `0x031`) → `0x000c000c` (порт ADB на APB-мосту `0x135`) `[V][I]`. Со стороны хоста `pcie-gs201.c`, `phy-zuma-pcie.c` не имеют `.pm`, ASPM выключен (`aspm-no-l0s`/`aspm-no-l1`), `brcmfmac` нигде не обращается к смещению `0xffc` `[V]`.
+     - **Точные отличия `brcmfmac` от стокового `bcmdhd4383` при входе в D3 `[V]`:**
+       1. **`host_cap` не записан (главная причина `DS_ENTER_REQ`):** в `bcmdhd` ([`dhd_msgbuf.c:4185-4215`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/ref/bcmdhd4383/dhd_msgbuf.c#L4185-L4215)) для всех `version >= 6` в `shared->host_cap` (смещение `84`, [`bcmpcie.h:409`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/ref/bcmdhd4383/bcmpcie.h#L409)) записывается `HOSTCAP_H2D_ENABLE_HOSTRDY | HOSTCAP_DS_NO_OOB_DW | HOSTCAP_UR_FW_NO_TRAP` (отключает Deep Sleep, если хост не реализует In-band DW), а поля `64..75` (`host_scb_addr`/`host_scb_size` в v7) не перезаписываются устаревшим `ringupd`. В `brcmfmac` (`pcie.c:2021`) для BCM4383 (`0x4449`, v7) `brcmf_pcie_set_host_cap()` **не вызывалась**, поэтому Deep Sleep оставался включён (отсюда `DS_ENTER_REQ` в `0x10000003`!), а `ringupd` затирал `host_scb_addr`. *(BCM4389 на Pixel 7 Pro входил в `is_4389_family()`, поэтому `host_cap` там записывался — и 31/31 `hot resume` проходили чисто!)*
+       2. **Безусловная отправка `H2D_HOST_DS_ACK` в `brcmf_pcie_process_mb_data()` (`pcie.c:1174-1178`) во время D3:** при получении `DS_ENTER_REQ` драйвер ставит новое сообщение в H2D control ring и звонит в дверной звонок H2D DB0 **после `D3_INFORM`**. Стоковый `bcmdhd` ставит **`bus->skip_ds_ack = TRUE`** до отправки `D3_INFORM` ([`dhd_pcie.c:10483-10488, 13628-13634`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/ref/bcmdhd4383/dhd_pcie.c#L10483-L10488)) и запрещает любые DB после `D3_INFORM`.
+       3. **Обращения хоста после `D3_ACK`:** `brcmf_pcie_wait_d3_ack()` вызывает `brcmf_pcie_rx_process()` даже если `D3_ACK` уже получен; `brcmf_pcie_isr_thread()` (`pcie.c:1456`) зовёт `brcmf_pcie_bus_console_read()` и вновь включает прерывания; `brcmf_pcie_pm_enter_D3()` (`pcie.c:3594`) читает и пишет `BAR0 + mailboxint (0xC30)` после `D3_ACK`. В `bcmdhd` ([`dhd_pcie.c:13521-13531, 10261, 10726`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/ref/bcmdhd4383/dhd_pcie.c#L13521-L13531)) прерывания маскируются и сбрасываются прямо внутри `dhd_bus_handle_d3_ack()`, после чего к BAR0/консоли не обращаются.
 
-**Сборка `brcmfmac.ko` на ПК (на копии дерева, без изменения `K/`):**
-Применить патчи `0001` и `0002` (или сразу `0001`..`0003` для Этапа C) в отдельной копии `drivers/net/wireless/broadcom/brcm80211/brcmfmac/` и собрать `make -C out-stallion M=<копия> ARCH=arm64 LLVM=1 modules`.
+#### Обновлённые патчи и безопасный порядок включения по одному параметру
 
-**Команды на телефоне:**
+**Все новые функции по умолчанию ВЫКЛЮЧЕНЫ (`0`/`false`) — без параметров модуль ведёт себя идентично штатному `brcmfmac` (плюс безусловный фикс UAF `wowlan_config = NULL`).**
+
+**Готовые файлы (собраны и stripped через [`build.sh`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/build.sh)):**
+- [`patches/0001-wifi-brcmfmac-pcie-opt-in-D3-entry-fixes-host_cap-an.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0001-wifi-brcmfmac-pcie-opt-in-D3-entry-fixes-host_cap-an.patch) — opt-in параметры:
+  - `pcie_d3_diag`: логи **`d3 step 1/4 .. 4/4`** (чтение `htod_mb`/`dtoh_mb`/`host_cap` до `D3_INFORM`, сразу после `D3_ACK` с `raw_mb`, и через 20 мс перед выходом из `pm_enter_D3` — точно показывает момент появления `FWHALT`);
+  - `pcie_set_host_cap`: пишет `host_cap` (`HOSTRDY | DS_NO_OOB_DW | UR_FW_NO_TRAP`) на `version >= 6` и пропускает перезапись `host_scb_addr` устаревшим `ringupd`;
+  - `pcie_d3_clean`: вход в D3 по `bcmdhd` (пропуск `DS_ACK` во время D3, маскирование и сброс IRQ сразу в обработчике `D3_ACK`, запрет `rx_process`/`console_read`/BAR0 `mailboxint` после ACK);
+  - `pcie_d3_ds_mode`: `0`=по умолчанию, `1`=ответ на `DS_ENTER_REQ` только через TCM mailbox, `2`=отправка `D3_INFORM | ACK_NOINT`;
+  - `pcie_hot_resume`, `pcie_hostready_mode=0..3` (`1`=`0x144=0x12345678` до `intr_enable` и на boot/resume), `pcie_no_d3`.
+- [`patches/0002-wifi-brcmfmac-fix-wowlan_config-UAF-on-reset-and-add.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0002-wifi-brcmfmac-fix-wowlan_config-UAF-on-reset-and-add.patch) — безусловный фикс UAF `wowlan_config` + opt-in `wowlan_any`, `suspend_pm_max`, `suspend_arp_nd`, `suspend_bcn_li_dtim`, `suspend_nd_ra_filter`, `suspend_pkt_filter`.
+- Готовые модули: `out/brcmfmac.ko` (709 KiB) и `out/brcmfmac-wcc.ko` (13 KiB), [`proposed/90-wifi-sleep-wowlan.conf`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/proposed/90-wifi-sleep-wowlan.conf), [`proposed/omamobile-stallion-wifi.wowlan`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/proposed/omamobile-stallion-wifi.wowlan).
+
+**Установка обоих модулей на телефоне (без прошивки `boot_b`, без NM drop-in на шагах B1–B2):**
 ```bash
-# 1. Сохранить бэкап и поставить патченый brcmfmac.ko в updates/ (без прошивки boot_b)
 sudo install -D -m 644 brcmfmac.ko /usr/lib/modules/$(uname -r)/updates/brcmfmac.ko
+sudo install -D -m 644 brcmfmac-wcc.ko /usr/lib/modules/$(uname -r)/updates/brcmfmac-wcc.ko
 sudo depmod -a
-sudo rmmod brcmfmac_wcc brcmfmac && sudo modprobe brcmfmac
-
-# 2. Включить NM drop-in и хук
-sudo install -m 644 90-wifi-sleep-wowlan.conf /etc/NetworkManager/conf.d/zz-linuxonpixel-wifi-wowlan.conf
-sudo systemctl reload NetworkManager
-sudo install -m 755 omamobile-stallion-wifi.wowlan /usr/lib/systemd/system-sleep/omamobile-stallion-wifi
-sudo mkdir -p /etc/omamobile && sudo touch /etc/omamobile/wifi-keep-across-sleep
-
-# 3. Включить динамическую отладку и проверить 1 сон (30 с)
-echo 'file drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c +p' | sudo tee /sys/kernel/debug/dynamic_debug/control
-sudo iw phy0 wowlan show
-sudo bash wifi-sleep-diag.sh --test-stage-a --sec 30 --wowlan
-
-# Если в логе shared_addr==0 или alive=0 (подтвердилась H3) — повторить с pcie_no_d3=1:
-sudo rmmod brcmfmac_wcc brcmfmac && sudo modprobe brcmfmac pcie_no_d3=1
 ```
 
-**Ожидаемый вывод:** `iw phy0 wowlan show` показывает `WoWLAN is enabled: wake up on anything`, в `dmesg` после сна видно `resume check: ... alive=1` и `hot resume`, **нет** `device lost its state in sleep, probing again`, `iw dev wlp1s0 link` сразу после пробуждения показывает прежний `Connected to ...` без переподключения wpa_supplicant.
-**Признаки остановки:** `alive=0` даже с `pcie_no_d3=1`, зависание resume, потеря трафика после `hot resume` (чип не отвечает на mailbox после пробуждения — тогда нужна отладка DB1/`hostready`).
+**Порядок проверок по одному параметру (1 сон 30 с на шаг, смотреть `dmesg | grep -E 'wrote host_cap|d3 step|D3:|resume step|cfg80211|brcmf_fw_crashed|Oops|BUG'`):**
+1. **Шаг B1-diag (контрольная точка момента появления `FWHALT` при входе в D3):**
+   `sudo rmmod brcmfmac_wcc brcmfmac && sudo modprobe brcmfmac pcie_hot_resume=1 pcie_d3_diag=1`
+   Один сон 30 с (`wifi-sleep-diag.sh --test-stage-a --sec 30`). В логе сразу видно:
+   - `d3 step 1/4 pre-inform: ... host_cap=0x00000000`
+   - `d3 step 2/4 post-ack: raw_mb=... dtoh_mb=...` (пришёл ли `0x2` `DS_ENTER_REQ` вместе с `D3_ACK`!)
+   - `d3 step 3/4 +20ms: dtoh_mb=...` (появился ли `0x10000000` `FWHALT` уже внутри `pm_enter_D3`!).
+2. **Шаг B1a (главный тест — объявление `host_cap` для отключения Deep Sleep):**
+   `sudo rmmod brcmfmac_wcc brcmfmac && sudo modprobe brcmfmac pcie_hot_resume=1 pcie_d3_diag=1 pcie_set_host_cap=1`
+   Убедиться при загрузке, что вывелось `wrote host_cap=0x00801407`, Wi-Fi поднялся, затем 1 сон 30 с. Проверить: пропал ли бит `0x2` (`DS_ENTER_REQ`) и `0x10000000` (`FWHALT`) на `d3 step 2/4`, `3/4` и `resume step 2/5`!
+3. **Шаг B1b (чистый вход в D3 по `bcmdhd` — если в B1a ещё есть `FWHALT` или `DS_ENTER_REQ`):**
+   - Сначала с диагностикой: `modprobe brcmfmac pcie_hot_resume=1 pcie_set_host_cap=1 pcie_d3_clean=1 pcie_d3_diag=1`
+   - Затем **без `pcie_d3_diag`** (чтобы исключить даже диагностическое чтение TCM после ACK): `modprobe brcmfmac pcie_hot_resume=1 pcie_set_host_cap=1 pcie_d3_clean=1`
+4. **Шаг B1c (режим `hostready` по `bcmdhd`: не-DAR `0x144=0x12345678` на старте и при выходе из D3):**
+   `modprobe brcmfmac pcie_hot_resume=1 pcie_set_host_cap=1 pcie_d3_clean=1 pcie_hostready_mode=1`
+   *(Проверить, что при загрузке `brcmfmac` подхватывается, и затем 1 сон 30 с; если `d3 step 3/4` уже чистый, но краш возникает на `resume step 4/5`, попробовать также `pcie_hostready_mode=2` и `3`.)*
+5. **Шаг B1d (альтернативы DS-протокола, только если B1a–B1c всё ещё дают `FWHALT` при входе в D3):**
+   - `pcie_d3_ds_mode=2` (`D3_INFORM | ACK_NOINT`): `modprobe brcmfmac pcie_hot_resume=1 pcie_set_host_cap=1 pcie_d3_clean=1 pcie_d3_ds_mode=2`
+   - `pcie_d3_ds_mode=1` (ответ `DS_ACK` через TCM mailbox, без `pcie_set_host_cap`): `modprobe brcmfmac pcie_hot_resume=1 pcie_d3_diag=1 pcie_d3_ds_mode=1`
+6. **Шаг B3 (только после чистого `resume step 5/5` без `brcmf_fw_crashed` — удержание связи через `WIPHY_WOWLAN_ANY`):**
+   К рабочей комбинации из B1a–B1d добавить `wowlan_any=1`, поставить [`90-wifi-sleep-wowlan.conf`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/proposed/90-wifi-sleep-wowlan.conf) (`wifi.wake-on-wlan=0x2`), перезагрузить NM, проверить `iw phy wowlan show` → `wake up on special any trigger`, прогнать 1 сон 30 с. Ожидается `iw dev wlp1s0 link` = прежний `Connected` сразу после сна!
+7. **Шаги B4–B8 (гигиена трафика по одному через `/sys/module/brcmfmac/parameters/...`):**
+   - **B4:** `echo 1 | sudo tee /sys/module/brcmfmac/parameters/suspend_arp_nd` → 1 сон 30 с.
+   - **B5:** `echo 1 | sudo tee /sys/module/brcmfmac/parameters/suspend_pm_max` → 1 сон 30 с.
+   - **B6:** `echo 3 | sudo tee /sys/module/brcmfmac/parameters/suspend_bcn_li_dtim` → 1 сон 30 с.
+   - **B7:** `echo 1 | sudo tee /sys/module/brcmfmac/parameters/suspend_nd_ra_filter` → 1 сон 30 с.
+   - **B8:** `echo 1 | sudo tee /sys/module/brcmfmac/parameters/suspend_pkt_filter` → 1 сон 30 с.
+
+**Признаки остановки на Этапе B:** любой Oops/WARNING в `dmesg`, `fail > 0` в `suspend_stats`, зависание boot/resume (например, если прошивка не примет `pcie_set_host_cap=1` без `ringupd`), либо `FWHALT` на `d3 step 2/4` даже при `pcie_set_host_cap=1` + `pcie_d3_clean=1` + `pcie_hostready_mode=1` (тогда нужны значения `d3 step 1/4..3/4` для разбора протокола In-band DW `PCIE_SHARED_INBAND_DS`).
 **Откат:**
 ```bash
 sudo rm -f /etc/omamobile/wifi-keep-across-sleep \
            /etc/NetworkManager/conf.d/zz-linuxonpixel-wifi-wowlan.conf \
-           /usr/lib/modules/$(uname -r)/updates/brcmfmac.ko
+           /usr/lib/modules/$(uname -r)/updates/brcmfmac.ko \
+           /usr/lib/modules/$(uname -r)/updates/brcmfmac-wcc.ko
 sudo depmod -a && sudo systemctl reload NetworkManager
 sudo rmmod brcmfmac_wcc brcmfmac && sudo modprobe brcmfmac
 ```
@@ -347,11 +382,12 @@ echo 5 | sudo tee /sys/module/brcmfmac/parameters/suspend_bcn_li_dtim
 
 | Файл | Назначение | Проверка |
 |---|---|---|
-| [`build.sh`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/build.sh) | Полная сборка и автопроверка всех патчей, модуля, оверлеев и скриптов на копии | `bash -n`, полный прогон `exit 0` |
-| [`patches/0001-wifi-brcmfmac-pcie-restore-BAR-windows-and-check-sha.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0001-wifi-brcmfmac-pcie-restore-BAR-windows-and-check-sha.patch) | Этап B: восстановление `BAR0`/`BAR1` в `pm_leave_D3`, проверка живости по `shared_addr`, `pcie_no_d3` | `git apply --check` на `K/` + сборка `pcie.c` (0 warning) |
-| [`patches/0002-wifi-brcmfmac-support-WIPHY_WOWLAN_ANY-and-suspend-t.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0002-wifi-brcmfmac-support-WIPHY_WOWLAN_ANY-and-suspend-t.patch) | Этап B/D: `WIPHY_WOWLAN_ANY`, `PM_MAX`, `arpoe`/`ndoe`, `bcn_li_dtim`, `nd_ra_filter_enable`, unicast `pkt_filter` | `git apply --check` на `K/` + сборка `common.c`, `cfg80211.c` (0 warning) |
-| [`patches/0003-wifi-brcmfmac-pcie-add-optional-out-of-band-host-wak.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0003-wifi-brcmfmac-pcie-add-optional-out-of-band-host-wak.patch) | Этап C2: опциональный OOB IRQ `"host-wake"` в `brcmfmac/pcie.c` | stacked `git apply --check` на копии `K/` + сборка `pcie.c` (0 warning) |
-| [`modules/wlan-host-wake/wlan-host-wake.c`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/modules/wlan-host-wake/wlan-host-wake.c), [`Kbuild`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/modules/wlan-host-wake/Kbuild) → `out/wlan-host-wake.ko` | Этап C1: отдельный модуль-счётчик и будильник `WL_HOST_WAKE` (`gpa5-3`, `GPIOD_ASIS`, debugfs) | собран с `ARCH=arm64 LLVM=1 W=1` (0 warning), `vermagic: 7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89 SMP preempt mod_unload aarch64`, sha256 `5d2d1059...` |
+| [`build.sh`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/build.sh) | Полная сборка и автопроверка патчей, `brcmfmac.ko`, `brcmfmac-wcc.ko`, `wlan-host-wake.ko`, оверлеев и скриптов на копии | `bash -n`, полный прогон `exit 0` (0 warning при `W=1`) |
+| [`patches/0001-wifi-brcmfmac-pcie-opt-in-D3-entry-fixes-host_cap-an.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0001-wifi-brcmfmac-pcie-opt-in-D3-entry-fixes-host_cap-an.patch) | Этап B: opt-in `pcie_set_host_cap`, `pcie_d3_clean`, `pcie_d3_ds_mode=0..2`, `pcie_d3_diag` (`d3 step 1/4..4/4`), `pcie_hot_resume`, `pcie_hostready_mode=0..3`, `pcie_no_d3` | `git apply --check` на `K/` + сборка `brcmfmac.ko` (`W=1`, 0 warning) |
+| [`patches/0002-wifi-brcmfmac-fix-wowlan_config-UAF-on-reset-and-add.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0002-wifi-brcmfmac-fix-wowlan_config-UAF-on-reset-and-add.patch) | Этап B/D: безусловный фикс UAF `wowlan_config` после `wiphy_unregister()` + opt-in `wowlan_any`, `suspend_pm_max`, `suspend_arp_nd`, `suspend_bcn_li_dtim`, `suspend_nd_ra_filter`, `suspend_pkt_filter` | `git apply --check` на `K/` + сборка `brcmfmac.ko` (`W=1`, 0 warning) |
+| [`patches/0003-wifi-brcmfmac-pcie-add-optional-out-of-band-host-wak.patch`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/patches/0003-wifi-brcmfmac-pcie-add-optional-out-of-band-host-wak.patch) | Этап C2: опциональный OOB IRQ `"host-wake"` в `brcmfmac/pcie.c` + очистка в `brcmf_pcie_reset()` | stacked `git apply --check` на копии `K/` + сборка `brcmfmac.ko` (`W=1`, 0 warning) |
+| [`out/brcmfmac.ko`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/out/brcmfmac.ko) (709 KiB), [`out/brcmfmac-wcc.ko`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/out/brcmfmac-wcc.ko) (13 KiB) | Готовые собранные модули (`0001..0003`, `llvm-strip --strip-debug`) | `ARCH=arm64 LLVM=1 W=1`, `vermagic: 7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89 SMP preempt mod_unload aarch64`, sha256 `df855bbf...` / `d5736291...` |
+| [`modules/wlan-host-wake/wlan-host-wake.c`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/modules/wlan-host-wake/wlan-host-wake.c), [`Kbuild`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/modules/wlan-host-wake/Kbuild) → `out/wlan-host-wake.ko` | Этап C1: отдельный модуль-счётчик и будильник `WL_HOST_WAKE` (`gpa5-3`, `GPIOD_ASIS`, debugfs) | `ARCH=arm64 LLVM=1 W=1` (0 warning), `llvm-strip --strip-debug`, sha256 `6cd1df70...` |
 | [`overlays/stallion-wifi-sleep.dtso`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/overlays/stallion-wifi-sleep.dtso) → `out/stallion-wifi-sleep.dtbo` | Этап C2: пинмукс `gpa5-3`/`gph3-4` (`pin-con-pdn = PREV`) и `host-wake` IRQ на `wifi@0,0` | `cpp` + `dtc -@` + `fdtoverlay` на `stallion-overlaid.dtb`, sha256 `a55d2a5c...` |
 | [`overlays/stallion-wifi-wake-probe.dtso`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/overlays/stallion-wifi-wake-probe.dtso) → `out/stallion-wifi-wake-probe.dtbo` | Этап C1: узел `linuxonpixel,wlan-host-wake` для `wlan-host-wake.ko` + `pin-con-pdn = PREV` на `gph3-4` | `cpp` + `dtc -@` + `fdtoverlay` на `stallion-overlaid.dtb`, sha256 `8121160e...` |
 | [`proposed/90-wifi-sleep-wowlan.conf`](file:///home/delarun/Projects/LinuxOnPixel/wifi-sleep/proposed/90-wifi-sleep-wowlan.conf) | Drop-in для NetworkManager (`wifi.powersave=3`, `wifi.wake-on-wlan=0x2`) | значения сверены по `/usr/include/libnm/nm-setting-wireless.h` |

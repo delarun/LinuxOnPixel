@@ -1,0 +1,523 @@
+From 139d3046c80fdd683005345531509ffb09fd5e74 Mon Sep 17 00:00:00 2001
+From: LinuxOnPixel <linuxonpixel@localhost>
+Date: Mon, 21 Dec 2026 21:12:24 +0400
+Subject: [PATCH 1/3] wifi: brcmfmac: pcie: opt-in D3-entry fixes, host_cap,
+ and step diagnostics
+
+BCM4383 on Pixel 10a trapped during D3 entry with AXI slave error at
+0x18001ffc and dtoh_mb=0x10000003 (D3_ACK | DS_ENTER_REQ | FWHALT).
+On shared version 7 (flags=0x70050107: HOSTRDY | NO_OOB_DW | INBAND_DS),
+brcmfmac never calls brcmf_pcie_set_host_cap() (leaving DS enabled),
+unconditionally answers DS_ENTER_REQ with an H2D control-ring DS_ACK
+after D3_INFORM, runs rx_process/console_read after D3_ACK, and touches
+BAR0 mailboxint after D3_ACK.
+
+Add opt-in module parameters (all disabled by default so stock behaviour
+is preserved):
+  - pcie_set_host_cap: advertise HOSTCAP_H2D_ENABLE_HOSTRDY |
+    DS_NO_OOB_DW | UR_FW_NO_TRAP and skip legacy ringupd (which overlaps
+    host_scb_addr on shared version 7).
+  - pcie_d3_clean: bcmdhd-style D3 entry (skip DS_ACK during D3, mask
+    and clear IRQ inside D3_ACK handling, no BAR0/ring/console access
+    after D3_ACK).
+  - pcie_d3_ds_mode: 0=default, 1=TCM-only DS_ACK, 2=D3_INFORM|ACK_NOINT.
+  - pcie_d3_diag: log d3 step 1/4..4/4 with htod_mb/dtoh_mb right after
+    ACK and 20 ms later to pinpoint when FWHALT appears.
+  - pcie_hot_resume, pcie_hostready_mode, pcie_no_d3: opt-in hot resume
+    and hostready diagnostics/modes.
+---
+ .../broadcom/brcm80211/brcmfmac/pcie.c        | 303 ++++++++++++++++--
+ 1 file changed, 282 insertions(+), 21 deletions(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+index 976a343..8fdf2ae 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -49,6 +49,41 @@
+ #include "core.h"
+ #include "common.h"
+ 
++static bool brcmf_pcie_hot_resume;
++module_param_named(pcie_hot_resume, brcmf_pcie_hot_resume, bool, 0644);
++MODULE_PARM_DESC(pcie_hot_resume,
++		 "Enable BAR-window preservation, shared-RAM liveness check, and resume step logs on D3 exit (default false)");
++
++static bool brcmf_pcie_d3_diag;
++module_param_named(pcie_d3_diag, brcmf_pcie_d3_diag, bool, 0644);
++MODULE_PARM_DESC(pcie_d3_diag,
++		 "Log D3-entry steps 1..4 with htod_mb/dtoh_mb right after ACK and 20 ms later before suspend (default false)");
++
++static bool brcmf_pcie_d3_clean;
++module_param_named(pcie_d3_clean, brcmf_pcie_d3_clean, bool, 0644);
++MODULE_PARM_DESC(pcie_d3_clean,
++		 "bcmdhd-style D3 entry: skip DS_ACK during D3, mask/clear IRQ inside D3_ACK handler, stop BAR0/ring/console access after ACK (default false)");
++
++static unsigned int brcmf_pcie_d3_ds_mode;
++module_param_named(pcie_d3_ds_mode, brcmf_pcie_d3_ds_mode, uint, 0644);
++MODULE_PARM_DESC(pcie_d3_ds_mode,
++		 "D3 deep-sleep handshake variant: 0=default, 1=reply DS_ENTER_REQ via TCM mailbox only, 2=send D3_INFORM|ACK_NOINT (default 0)");
++
++static unsigned int brcmf_pcie_hostready_mode;
++module_param_named(pcie_hostready_mode, brcmf_pcie_hostready_mode, uint, 0644);
++MODULE_PARM_DESC(pcie_hostready_mode,
++		 "Hostready mode: 0=stock, 1=bcmdhd(0x144=0x12345678 before intr_enable), 2=skip hostready on resume, 3=TCM D0_INFORM + 0x144=0x12345678 (default 0)");
++
++static bool brcmf_pcie_set_host_cap_en;
++module_param_named(pcie_set_host_cap, brcmf_pcie_set_host_cap_en, bool, 0644);
++MODULE_PARM_DESC(pcie_set_host_cap,
++		 "Write shared host_cap (HOSTRDY|DS_NO_OOB_DW|UR_FW_NO_TRAP) and skip legacy ringupd on shared version >= 6 chips (default false)");
++
++static bool brcmf_pcie_no_d3;
++module_param_named(pcie_no_d3, brcmf_pcie_no_d3, bool, 0644);
++MODULE_PARM_DESC(pcie_no_d3,
++		 "Keep PCIe endpoint in D0 across suspend while still sending firmware D3 inform (default false)");
++
+ 
+ enum brcmf_pcie_state {
+ 	BRCMFMAC_PCIE_STATE_DOWN,
+@@ -319,6 +354,7 @@ static const struct brcmf_firmware_mapping brcmf_pcie_fwnames[] = {
+ #define BRCMF_H2D_HOST_DS_ACK			0x00000002
+ #define BRCMF_H2D_HOST_D0_INFORM_IN_USE		0x00000008
+ #define BRCMF_H2D_HOST_D0_INFORM		0x00000010
++#define BRCMF_H2D_HOST_ACK_NOINT		0x00010000
+ 
+ #define BRCMF_PCIE_MBDATA_TIMEOUT		msecs_to_jiffies(2000)
+ 
+@@ -384,6 +420,9 @@ struct brcmf_otp_params {
+ 
+ struct brcmf_pciedev_info {
+ 	bool restricted_dma;
++	bool no_d3_set;
++	bool d3_in_progress;
++	u32 d3_ack_raw_mb;
+ 	enum brcmf_pcie_state state;
+ 	bool in_irq;
+ 	struct pci_dev *pdev;
+@@ -1166,19 +1205,40 @@ brcmf_pcie_send_mb_data(struct brcmf_pciedev_info *devinfo, u32 htod_mb_data)
+ }
+ 
+ 
++static void brcmf_pcie_intr_disable(struct brcmf_pciedev_info *devinfo);
++
+ static void brcmf_pcie_process_mb_data(struct brcmf_pciedev_info *devinfo,
+ 				       u32 dtoh_mb_data, bool in_ring)
+ {
+ 	brcmf_dbg(PCIE, "D2H_MB_DATA: 0x%04x\n", dtoh_mb_data);
+ 	if (dtoh_mb_data & BRCMF_D2H_DEV_DS_ENTER_REQ)  {
+ 		brcmf_dbg(PCIE, "D2H_MB_DATA: DEEP SLEEP REQ\n");
+-		brcmf_pcie_send_mb_data(devinfo, BRCMF_H2D_HOST_DS_ACK);
+-		brcmf_dbg(PCIE, "D2H_MB_DATA: sent DEEP SLEEP ACK\n");
++		if (devinfo->d3_in_progress && brcmf_pcie_d3_ds_mode == 1) {
++			if (devinfo->shared.htod_mb_data_addr) {
++				brcmf_pcie_write_tcm32(devinfo,
++						       devinfo->shared.htod_mb_data_addr,
++						       BRCMF_H2D_HOST_DS_ACK);
++				pci_write_config_dword(devinfo->pdev,
++						       BRCMF_PCIE_REG_SBMBX, 1);
++				dev_info(&devinfo->pdev->dev,
++					 "D3: sent TCM DS_ACK for DS_ENTER_REQ (mb=0x%08x)\n",
++					 dtoh_mb_data);
++			}
++		} else if (devinfo->d3_in_progress && brcmf_pcie_d3_clean) {
++			/* Matches bcmdhd skip_ds_ack=TRUE during D3 suspend */
++			dev_info(&devinfo->pdev->dev,
++				 "D3: skipping DS_ACK for DS_ENTER_REQ (mb=0x%08x)\n",
++				 dtoh_mb_data);
++		} else {
++			brcmf_pcie_send_mb_data(devinfo, BRCMF_H2D_HOST_DS_ACK);
++			brcmf_dbg(PCIE, "D2H_MB_DATA: sent DEEP SLEEP ACK\n");
++		}
+ 	}
+ 	if (dtoh_mb_data & BRCMF_D2H_DEV_DS_EXIT_NOTE)
+ 		brcmf_dbg(PCIE, "D2H_MB_DATA: DEEP SLEEP EXIT\n");
+ 	if (dtoh_mb_data & BRCMF_D2H_DEV_D3_ACK) {
+ 		brcmf_dbg(PCIE, "D2H_MB_DATA: D3 ACK\n");
++		devinfo->d3_ack_raw_mb = dtoh_mb_data;
+ 		devinfo->d3_ack_via = in_ring ? "control message" :
+ 				      "shared-memory mailbox";
+ 		if (in_ring) {
+@@ -1190,6 +1250,15 @@ static void brcmf_pcie_process_mb_data(struct brcmf_pciedev_info *devinfo,
+ 			 */
+ 			devinfo->d3_ack_pending = true;
+ 		} else {
++			if (brcmf_pcie_d3_clean) {
++				/* Matches bcmdhd dhd_bus_handle_d3_ack() */
++				devinfo->state = BRCMFMAC_PCIE_STATE_DOWN;
++				brcmf_pcie_intr_disable(devinfo);
++				brcmf_pcie_write_reg32(devinfo,
++						       devinfo->reginfo->mailboxint,
++						       brcmf_pcie_read_reg32(devinfo,
++									     devinfo->reginfo->mailboxint));
++			}
+ 			WRITE_ONCE(devinfo->mbdata_completed, true);
+ 			wake_up(&devinfo->mbdata_resp_wait);
+ 		}
+@@ -1336,13 +1405,16 @@ brcmf_pcie_early_hostready(struct brcmf_pciedev_info *devinfo)
+ static void brcmf_pcie_hostready(struct brcmf_pciedev_info *devinfo)
+ {
+ 	if (devinfo->shared.flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1) {
+-		brcmf_dbg(PCIE, "host ready on 0x%x\n",
+-			  devinfo->reginfo->h2d_mailbox_1);
+-		/* bcmdhd dhd_bus_hostready() writes this value */
+-		brcmf_pcie_write_reg32(devinfo,
+-				       devinfo->reginfo->h2d_mailbox_1,
+-				       brcmf_pcie_is_4389_family(devinfo) ?
+-				       0x12345678 : 1);
++		u32 reg = devinfo->reginfo->h2d_mailbox_1;
++		u32 val = brcmf_pcie_is_4389_family(devinfo) ? 0x12345678 : 1;
++
++		if (brcmf_pcie_hostready_mode == 1) {
++			reg = BRCMF_PCIE_PCIE2REG_H2D_MAILBOX_1;
++			val = 0x12345678;
++		}
++		brcmf_dbg(PCIE, "host ready on 0x%x val 0x%x\n", reg, val);
++		/* bcmdhd dhd_bus_hostready() writes 0x12345678 to non-DAR DB1 */
++		brcmf_pcie_write_reg32(devinfo, reg, val);
+ 	}
+ }
+ 
+@@ -1374,6 +1446,14 @@ static void brcmf_pcie_rx_process(struct brcmf_pciedev_info *devinfo)
+ 	 */
+ 	if (devinfo->d3_ack_pending) {
+ 		devinfo->d3_ack_pending = false;
++		if (brcmf_pcie_d3_clean) {
++			devinfo->state = BRCMFMAC_PCIE_STATE_DOWN;
++			brcmf_pcie_intr_disable(devinfo);
++			brcmf_pcie_write_reg32(devinfo,
++					       devinfo->reginfo->mailboxint,
++					       brcmf_pcie_read_reg32(devinfo,
++								     devinfo->reginfo->mailboxint));
++		}
+ 		WRITE_ONCE(devinfo->mbdata_completed, true);
+ 		wake_up(&devinfo->mbdata_resp_wait);
+ 	}
+@@ -1454,7 +1534,8 @@ static irqreturn_t brcmf_pcie_isr_thread(int irq, void *arg)
+ 			}
+ 		}
+ 	}
+-	brcmf_pcie_bus_console_read(devinfo, false);
++	if (!brcmf_pcie_d3_clean || !devinfo->d3_in_progress)
++		brcmf_pcie_bus_console_read(devinfo, false);
+ 	if (devinfo->state == BRCMFMAC_PCIE_STATE_UP)
+ 		brcmf_pcie_intr_enable(devinfo);
+ 	brcmf_pcie_kick_poll(devinfo);
+@@ -2018,8 +2099,9 @@ static int brcmf_pcie_init_scratchbuffers(struct brcmf_pciedev_info *devinfo)
+ 	       BRCMF_SHARED_DMA_SCRATCH_LEN_OFFSET;
+ 	brcmf_pcie_write_tcm32(devinfo, addr, BRCMF_DMA_D2H_SCRATCH_BUF_LEN);
+ 
+-	if (brcmf_pcie_early_hostready(devinfo)) {
+-		/* API9 uses the legacy ring-update slots for host SCB offload. */
++	if (brcmf_pcie_early_hostready(devinfo) ||
++	    (brcmf_pcie_set_host_cap_en && devinfo->shared.version >= 6)) {
++		/* API9 (and v7 host_scb) use the legacy ring-update slots. */
+ 		if (devinfo->shared.version == BRCMF_PCIE_SHARED_VERSION_9) {
+ 			addr = devinfo->shared.tcm_base_address +
+ 			       BRCMF_SHARED_AGGR_HOST_CAP_OFFSET;
+@@ -2027,6 +2109,14 @@ static int brcmf_pcie_init_scratchbuffers(struct brcmf_pciedev_info *devinfo)
+ 						  sizeof(aggr_cap));
+ 		}
+ 		brcmf_pcie_set_host_cap(devinfo);
++		if (brcmf_pcie_set_host_cap_en)
++			dev_info(&devinfo->pdev->dev,
++				 "wrote host_cap=0x%08x (version=%u flags=0x%08x)\n",
++				 brcmf_pcie_read_tcm32(devinfo,
++						       devinfo->shared.tcm_base_address +
++						       BRCMF_SHARED_HOST_CAP_OFFSET),
++				 devinfo->shared.version,
++				 devinfo->shared.flags);
+ 		return 0;
+ 	}
+ 
+@@ -2179,6 +2269,8 @@ static int brcmf_pcie_reset(struct device *dev)
+ 	 * sets it UP again.
+ 	 */
+ 	devinfo->state = BRCMFMAC_PCIE_STATE_DOWN;
++	devinfo->d3_in_progress = false;
++	devinfo->wowl_enabled = false;
+ 	brcmf_pcie_fwcon_timer(devinfo, false);
+ 	brcmf_pcie_intr_disable(devinfo);
+ 	if (devinfo->irq_allocated)
+@@ -3333,6 +3425,10 @@ brcmf_pcie_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+ 		return ret;
+ 
+ 	devinfo->pdev = pdev;
++	if (brcmf_pcie_no_d3 && !(pdev->dev_flags & PCI_DEV_FLAGS_NO_D3)) {
++		pdev->dev_flags |= PCI_DEV_FLAGS_NO_D3;
++		devinfo->no_d3_set = true;
++	}
+ 	devinfo->restricted_dma =
+ 		of_property_read_bool(pdev->dev.of_node, "brcm,requires-restricted-dma");
+ 	spin_lock_init(&devinfo->tcm_lock);
+@@ -3506,6 +3602,8 @@ brcmf_pcie_remove(struct pci_dev *pdev)
+ 	if (devinfo->settings)
+ 		brcmf_release_module_param(devinfo->settings);
+ 
++	if (devinfo->no_d3_set)
++		pdev->dev_flags &= ~PCI_DEV_FLAGS_NO_D3;
+ 	kfree(devinfo);
+ 	dev_set_drvdata(&pdev->dev, NULL);
+ }
+@@ -3525,6 +3623,8 @@ static bool brcmf_pcie_wait_d3_ack(struct brcmf_pciedev_info *devinfo)
+ 
+ 	do {
+ 		brcmf_pcie_handle_mb_data(devinfo);
++		if (brcmf_pcie_d3_clean && READ_ONCE(devinfo->mbdata_completed))
++			return true;
+ 		brcmf_pcie_rx_process(devinfo);
+ 		if (wait_event_timeout(devinfo->mbdata_resp_wait,
+ 				       READ_ONCE(devinfo->mbdata_completed),
+@@ -3539,6 +3639,7 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+ {
+ 	struct brcmf_pciedev_info *devinfo;
+ 	struct brcmf_bus *bus;
++	u32 inform_val = BRCMF_H2D_HOST_D3_INFORM;
+ 	ktime_t start;
+ 	int err;
+ 
+@@ -3550,12 +3651,34 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+ 	brcmf_pcie_fwcon_timer(devinfo, false);
+ 	brcmf_bus_change_state(bus, BRCMF_BUS_DOWN);
+ 
++	if (brcmf_pcie_d3_diag) {
++		u32 htod = devinfo->shared.htod_mb_data_addr ?
++			   brcmf_pcie_read_tcm32(devinfo,
++						 devinfo->shared.htod_mb_data_addr) : 0;
++		u32 dtoh = devinfo->shared.dtoh_mb_data_addr ?
++			   brcmf_pcie_read_tcm32(devinfo,
++						 devinfo->shared.dtoh_mb_data_addr) : 0;
++		u32 hcap = devinfo->shared.tcm_base_address ?
++			   brcmf_pcie_read_tcm32(devinfo,
++						 devinfo->shared.tcm_base_address +
++						 BRCMF_SHARED_HOST_CAP_OFFSET) : 0;
++		dev_info(dev, "d3 step 1/4 pre-inform: htod_mb=0x%08x dtoh_mb=0x%08x mbint=0x%08x host_cap=0x%08x clean=%d ds_mode=%u\n",
++			 htod, dtoh,
++			 brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->mailboxint),
++			 hcap, brcmf_pcie_d3_clean, brcmf_pcie_d3_ds_mode);
++	}
++
+ 	WRITE_ONCE(devinfo->mbdata_completed, false);
+ 	devinfo->d3_ack_via = NULL;
++	devinfo->d3_ack_raw_mb = 0;
++	devinfo->d3_in_progress = true;
++	if (brcmf_pcie_d3_ds_mode == 2)
++		inform_val |= BRCMF_H2D_HOST_ACK_NOINT;
+ 	start = ktime_get();
+-	err = brcmf_pcie_send_mb_data(devinfo, BRCMF_H2D_HOST_D3_INFORM);
++	err = brcmf_pcie_send_mb_data(devinfo, inform_val);
+ 	if (err) {
+ 		/* Nothing reached the device: just carry on. */
++		devinfo->d3_in_progress = false;
+ 		brcmf_err(bus, "Failed to send D3 inform: %d\n", err);
+ 		brcmf_bus_change_state(bus, BRCMF_BUS_UP);
+ 		brcmf_pcie_fwcon_timer(devinfo, true);
+@@ -3563,6 +3686,7 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+ 	}
+ 
+ 	if (!brcmf_pcie_wait_d3_ack(devinfo)) {
++		devinfo->d3_in_progress = false;
+ 		brcmf_err(bus, "Timeout on response for entering D3 substate (%lld ms, mailboxint 0x%08x)\n",
+ 			  ktime_ms_delta(ktime_get(), start),
+ 			  brcmf_pcie_read_reg32(devinfo,
+@@ -3584,6 +3708,18 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+ 	dev_dbg(dev, "D3 ACK by %s after %lld us\n", devinfo->d3_ack_via,
+ 		ktime_us_delta(ktime_get(), start));
+ 
++	if (brcmf_pcie_d3_diag) {
++		u32 htod = devinfo->shared.htod_mb_data_addr ?
++			   brcmf_pcie_read_tcm32(devinfo,
++						 devinfo->shared.htod_mb_data_addr) : 0;
++		u32 dtoh = devinfo->shared.dtoh_mb_data_addr ?
++			   brcmf_pcie_read_tcm32(devinfo,
++						 devinfo->shared.dtoh_mb_data_addr) : 0;
++		dev_info(dev, "d3 step 2/4 post-ack: via=%s us=%lld raw_mb=0x%08x htod_mb=0x%08x dtoh_mb=0x%08x\n",
++			 devinfo->d3_ack_via, ktime_us_delta(ktime_get(), start),
++			 devinfo->d3_ack_raw_mb, htod, dtoh);
++	}
++
+ 	devinfo->state = BRCMFMAC_PCIE_STATE_DOWN;
+ 	/*
+ 	 * The interrupt thread that published the ACK may still be running
+@@ -3594,21 +3730,67 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
+ 		synchronize_irq(devinfo->pdev->irq);
+ 	/* Nothing to poll until resume; the worker would only see DOWN. */
+ 	cancel_delayed_work_sync(&devinfo->poll_work);
+-	/* As Broadcom's driver: no device interrupts until resume. */
+-	brcmf_pcie_intr_disable(devinfo);
+-	brcmf_pcie_write_reg32(devinfo, devinfo->reginfo->mailboxint,
+-			       brcmf_pcie_read_reg32(devinfo,
+-						     devinfo->reginfo->mailboxint));
++	if (!brcmf_pcie_d3_clean) {
++		/* Stock path: mask and clear BAR0 mailboxint after ACK */
++		brcmf_pcie_intr_disable(devinfo);
++		brcmf_pcie_write_reg32(devinfo, devinfo->reginfo->mailboxint,
++				       brcmf_pcie_read_reg32(devinfo,
++							     devinfo->reginfo->mailboxint));
++	}
++
++	if (brcmf_pcie_d3_diag) {
++		u32 htod, dtoh;
++
++		msleep(20);
++		htod = devinfo->shared.htod_mb_data_addr ?
++		       brcmf_pcie_read_tcm32(devinfo,
++					     devinfo->shared.htod_mb_data_addr) : 0;
++		dtoh = devinfo->shared.dtoh_mb_data_addr ?
++		       brcmf_pcie_read_tcm32(devinfo,
++					     devinfo->shared.dtoh_mb_data_addr) : 0;
++		dev_info(dev, "d3 step 3/4 +20ms: htod_mb=0x%08x dtoh_mb=0x%08x\n",
++			 htod, dtoh);
++		dev_info(dev, "d3 step 4/4 exit: returning 0\n");
++	}
+ 
+ 	return 0;
+ }
+ 
++static void brcmf_pcie_restore_bar_windows(struct brcmf_pciedev_info *devinfo,
++					   u32 *bar0_out, u32 *bar1_out)
++{
++	struct brcmf_core *core;
++	u32 bar0 = 0, bar1 = 0;
++
++	pci_read_config_dword(devinfo->pdev, BRCMF_PCIE_BAR0_WINDOW, &bar0);
++	pci_read_config_dword(devinfo->pdev, BRCMF_PCIE_BAR1_WINDOW, &bar1);
++	if (bar0_out)
++		*bar0_out = bar0;
++	if (bar1_out)
++		*bar1_out = bar1;
++
++	core = devinfo->ci ? brcmf_chip_get_core(devinfo->ci, BCMA_CORE_PCIE2) : NULL;
++	if (core && bar0 != core->base)
++		brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
++
++	if (devinfo->tcm_win_switch && bar1 != devinfo->tcm_win) {
++		unsigned long flags;
++
++		spin_lock_irqsave(&devinfo->tcm_lock, flags);
++		pci_write_config_dword(devinfo->pdev, BRCMF_PCIE_BAR1_WINDOW,
++				       devinfo->tcm_win);
++		spin_unlock_irqrestore(&devinfo->tcm_lock, flags);
++	}
++}
+ 
+ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+ {
+ 	struct brcmf_pciedev_info *devinfo;
+ 	struct brcmf_bus *bus;
+ 	struct pci_dev *pdev;
++	u32 bar0_win = 0, bar1_win = 0, mbint = 0;
++	u32 intmask = 0, shared_addr = 0, dtoh_mb = 0;
++	bool alive = false;
+ 	int err;
+ 
+ 	brcmf_dbg(PCIE, "Enter\n");
+@@ -3616,9 +3798,41 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+ 	bus = dev_get_drvdata(dev);
+ 	devinfo = bus->bus_priv.pcie->devinfo;
+ 	brcmf_dbg(PCIE, "Enter, dev=%p, bus=%p\n", dev, bus);
++	devinfo->d3_in_progress = false;
++
++	if (brcmf_pcie_hot_resume) {
++		brcmf_pcie_restore_bar_windows(devinfo, &bar0_win, &bar1_win);
++		mbint = brcmf_pcie_read_reg32(devinfo,
++					      devinfo->reginfo->mailboxint);
++		dev_info(dev, "resume step 1/5: bar0=0x%08x bar1=0x%08x mbint=0x%08x flags=0x%08x mb_ctrlmsg=%d\n",
++			 bar0_win, bar1_win, mbint, devinfo->shared.flags,
++			 devinfo->mb_ctrlmsg);
++
++		intmask = brcmf_pcie_read_reg32(devinfo,
++						devinfo->reginfo->intmask);
++		if (devinfo->ci && devinfo->ci->ramsize >= 4 &&
++		    devinfo->shared.tcm_base_address)
++			shared_addr = brcmf_pcie_read_ram32(devinfo,
++							    devinfo->ci->ramsize - 4);
++		if (devinfo->shared.dtoh_mb_data_addr)
++			dtoh_mb = brcmf_pcie_read_tcm32(devinfo,
++							devinfo->shared.dtoh_mb_data_addr);
++
++		if (intmask != 0xffffffff && shared_addr != 0xffffffff)
++			alive = (intmask != 0) ||
++				(devinfo->shared.tcm_base_address &&
++				 shared_addr == devinfo->shared.tcm_base_address);
++
++		dev_info(dev, "resume step 2/5: intmask=0x%08x shared_addr=0x%08x (expect 0x%08x) dtoh_mb=0x%08x alive=%d\n",
++			 intmask, shared_addr, devinfo->shared.tcm_base_address,
++			 dtoh_mb, alive);
++	} else {
++		alive = brcmf_pcie_read_reg32(devinfo,
++					      devinfo->reginfo->intmask) != 0;
++	}
+ 
+ 	/* Check if device is still up and running, if so we are ready */
+-	if (brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->intmask) != 0) {
++	if (alive) {
+ 		brcmf_dbg(PCIE, "Try to wakeup device....\n");
+ 		/*
+ 		 * With mailbox data as control messages there is no D0 inform:
+@@ -3633,8 +3847,52 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+ 		devinfo->d3_ack_pending = false;
+ 		brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
+ 		brcmf_bus_change_state(bus, BRCMF_BUS_UP);
+-		brcmf_pcie_intr_enable(devinfo);
+-		brcmf_pcie_hostready(devinfo);
++
++		if (!brcmf_pcie_hot_resume || brcmf_pcie_hostready_mode == 0) {
++			if (brcmf_pcie_hot_resume)
++				dev_info(dev, "resume step 3/5: hostready mode=0 reg=0x%x val=0x%x\n",
++					 devinfo->reginfo->h2d_mailbox_1,
++					 brcmf_pcie_is_4389_family(devinfo) ? 0x12345678 : 1);
++			brcmf_pcie_intr_enable(devinfo);
++			brcmf_pcie_hostready(devinfo);
++		} else if (brcmf_pcie_hostready_mode == 1) {
++			/* bcmdhd dhd_bus_hostready(): non-DAR DB1 (0x144) = 0x12345678 before intr_enable */
++			dev_info(dev, "resume step 3/5: hostready mode=1 reg=0x%x val=0x12345678\n",
++				 BRCMF_PCIE_PCIE2REG_H2D_MAILBOX_1);
++			brcmf_pcie_hostready(devinfo);
++			brcmf_pcie_intr_enable(devinfo);
++		} else if (brcmf_pcie_hostready_mode == 2) {
++			dev_info(dev, "resume step 3/5: hostready mode=2 (skipped)\n");
++			brcmf_pcie_intr_enable(devinfo);
++		} else {
++			/* mode >= 3: TCM D0_INFORM + bcmdhd non-DAR DB1 before intr_enable */
++			dev_info(dev, "resume step 3/5: hostready mode=%u (TCM D0_INFORM + 0x144=0x12345678)\n",
++				 brcmf_pcie_hostready_mode);
++			if (devinfo->shared.htod_mb_data_addr) {
++				brcmf_pcie_write_tcm32(devinfo,
++						       devinfo->shared.htod_mb_data_addr,
++						       BRCMF_H2D_HOST_D0_INFORM);
++				pci_write_config_dword(devinfo->pdev,
++						       BRCMF_PCIE_REG_SBMBX, 1);
++			}
++			if (devinfo->shared.flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1)
++				brcmf_pcie_write_reg32(devinfo,
++						       BRCMF_PCIE_PCIE2REG_H2D_MAILBOX_1,
++						       0x12345678);
++			brcmf_pcie_intr_enable(devinfo);
++		}
++
++		if (brcmf_pcie_hot_resume) {
++			usleep_range(1000, 1500);
++			mbint = brcmf_pcie_read_reg32(devinfo,
++						      devinfo->reginfo->mailboxint);
++			dtoh_mb = devinfo->shared.dtoh_mb_data_addr ?
++				  brcmf_pcie_read_tcm32(devinfo,
++							devinfo->shared.dtoh_mb_data_addr) : 0;
++			dev_info(dev, "resume step 4/5: post-hostready mbint=0x%08x dtoh_mb=0x%08x\n",
++				 mbint, dtoh_mb);
++		}
++
+ 		brcmf_pcie_fwcon_timer(devinfo, true);
+ 		/*
+ 		 * Completions the device posted while the interrupt was off
+@@ -3643,6 +3901,9 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+ 		brcmf_pcie_handle_mb_data(devinfo);
+ 		brcmf_pcie_rx_process(devinfo);
+ 		brcmf_pcie_kick_poll(devinfo);
++		if (brcmf_pcie_hot_resume)
++			dev_info(dev, "resume step 5/5: hot resume complete (bus_state=%d)\n",
++				 bus->state);
+ 		return 0;
+ 	}
+ 
+-- 
+2.56.0
+

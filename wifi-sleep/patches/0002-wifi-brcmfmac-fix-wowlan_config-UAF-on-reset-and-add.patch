@@ -1,0 +1,381 @@
+From d66053678ad6a33a28f275c555adcb10143669e3 Mon Sep 17 00:00:00 2001
+From: LinuxOnPixel <linuxonpixel@localhost>
+Date: Mon, 21 Dec 2026 21:12:24 +0400
+Subject: [PATCH 2/3] wifi: brcmfmac: fix wowlan_config UAF on reset and add
+ opt-in WoWLAN-any
+
+Fix a use-after-free kernel oops in cfg80211_rdev_free_wowlan() after a
+firmware crash/reset: wiphy_unregister() frees wiphy->wowlan_config
+without setting the pointer to NULL, and brcmf_pcie_reset() detaches and
+re-registers the same struct wiphy without calling wiphy_free(). When
+userspace (e.g. NetworkManager) subsequently calls NL80211_CMD_SET_WOWLAN,
+cfg80211_rdev_free_wowlan() dereferences and kfree()s the stale pointer.
+
+Clear wiphy->wowlan_config immediately after wiphy_unregister(), NULL out
+freed wiphy pointers in brcmf_free_wiphy(), and safely clear cfg->wowl
+state in brcmf_cfg80211_resume() if the bus is already down.
+
+Also gate WIPHY_WOWLAN_ANY and every suspend traffic-hygiene option
+behind opt-in module parameters (all disabled by default so stock
+behaviour is preserved):
+  - wowlan_any
+  - suspend_pm_max
+  - suspend_arp_nd
+  - suspend_bcn_li_dtim
+  - suspend_nd_ra_filter
+  - suspend_pkt_filter
+---
+ .../broadcom/brcm80211/brcmfmac/cfg80211.c    | 182 +++++++++++++++++-
+ .../broadcom/brcm80211/brcmfmac/cfg80211.h    |   6 +
+ .../broadcom/brcm80211/brcmfmac/common.c      |  30 +++
+ .../broadcom/brcm80211/brcmfmac/common.h      |   6 +
+ 4 files changed, 222 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+index 7345bd4..45e7dcd 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -4373,6 +4373,66 @@ static void brcmf_report_wowl_wakeind(struct wiphy *wiphy, struct brcmf_if *ifp)
+ 
+ #endif /* CONFIG_PM */
+ 
++#define BRCMF_SUSPEND_UNICAST_FILTER_ID	100
++
++static void brcmf_suspend_pkt_filter_config(struct brcmf_cfg80211_info *cfg,
++					    struct brcmf_if *ifp, bool enable)
++{
++	struct brcmf_pkt_filter_enable_le en;
++	s32 err;
++
++	if (enable) {
++		if (!cfg->wowl.pkt_filter_installed) {
++			u8 buf[sizeof(struct brcmf_pkt_filter_le) + 1];
++			struct brcmf_pkt_filter_le *pf =
++				(struct brcmf_pkt_filter_le *)buf;
++			u8 *mp = buf + offsetof(struct brcmf_pkt_filter_le,
++						u.pattern.mask_and_pattern);
++
++			memset(buf, 0, sizeof(buf));
++			pf->id = cpu_to_le32(BRCMF_SUSPEND_UNICAST_FILTER_ID);
++			pf->type = cpu_to_le32(0);
++			pf->negate_match = cpu_to_le32(0);
++			pf->u.pattern.offset = cpu_to_le32(0);
++			pf->u.pattern.size_bytes = cpu_to_le32(1);
++			/* Match Ethernet dst_mac[0] I/G bit == 0 (unicast only) */
++			mp[0] = 0x01;
++			mp[1] = 0x00;
++
++			err = brcmf_fil_iovar_data_set(ifp, "pkt_filter_add",
++						       buf, sizeof(buf));
++			if (err) {
++				dev_info(cfg->wiphy->dev.parent,
++					 "pkt_filter_add unicast failed (%d)\n",
++					 err);
++				return;
++			}
++			cfg->wowl.pkt_filter_installed = true;
++		}
++
++		brcmf_fil_iovar_int_set(ifp, "pkt_filter_mode", 1);
++		en.id = cpu_to_le32(BRCMF_SUSPEND_UNICAST_FILTER_ID);
++		en.enable = cpu_to_le32(1);
++		err = brcmf_fil_iovar_data_set(ifp, "pkt_filter_enable",
++					       &en, sizeof(en));
++		if (!err) {
++			cfg->wowl.pkt_filter_enabled = true;
++			brcmf_fil_iovar_int_set(ifp, "allmulti", 0);
++		} else {
++			dev_info(cfg->wiphy->dev.parent,
++				 "pkt_filter_enable(1) failed (%d)\n", err);
++		}
++	} else if (cfg->wowl.pkt_filter_enabled) {
++		en.id = cpu_to_le32(BRCMF_SUSPEND_UNICAST_FILTER_ID);
++		en.enable = cpu_to_le32(0);
++		brcmf_fil_iovar_data_set(ifp, "pkt_filter_enable",
++					 &en, sizeof(en));
++		brcmf_fil_iovar_int_set(ifp, "allmulti",
++					(ifp->ndev->flags & IFF_ALLMULTI) ? 1 : 0);
++		cfg->wowl.pkt_filter_enabled = false;
++	}
++}
++
+ static s32 brcmf_cfg80211_resume(struct wiphy *wiphy)
+ {
+ 	struct brcmf_cfg80211_info *cfg = wiphy_to_cfg(wiphy);
+@@ -4381,6 +4441,41 @@ static s32 brcmf_cfg80211_resume(struct wiphy *wiphy)
+ 
+ 	brcmf_dbg(TRACE, "Enter\n");
+ 
++	if (cfg->wowl.active && cfg->wowl.any_mode) {
++		if (cfg->pub->bus_if->state != BRCMF_BUS_UP) {
++			dev_info(cfg->wiphy->dev.parent,
++				 "cfg80211 resume (any): bus is down, clearing wowl state\n");
++			cfg->wowl.pkt_filter_enabled = false;
++			cfg->wowl.nd_ra_filter_set = false;
++			cfg->wowl.bcn_li_dtim_set = false;
++			cfg->wowl.pm_max_set = false;
++			cfg->wowl.any_mode = false;
++			cfg->wowl.active = false;
++			brcmf_bus_wowl_config(cfg->pub->bus_if, false);
++			return 0;
++		}
++		brcmf_suspend_pkt_filter_config(cfg, ifp, false);
++		if (cfg->wowl.nd_ra_filter_set) {
++			brcmf_fil_iovar_int_set(ifp, "nd_ra_filter_enable", 0);
++			cfg->wowl.nd_ra_filter_set = false;
++		}
++		if (cfg->wowl.bcn_li_dtim_set) {
++			brcmf_fil_iovar_int_set(ifp, "bcn_li_dtim", 0);
++			cfg->wowl.bcn_li_dtim_set = false;
++		}
++		if (cfg->wowl.pm_max_set) {
++			brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_PM,
++					      cfg->wowl.pre_pmmode);
++			cfg->wowl.pm_max_set = false;
++		}
++		brcmf_bus_wowl_config(cfg->pub->bus_if, false);
++		cfg->wowl.any_mode = false;
++		cfg->wowl.active = false;
++		dev_info(cfg->wiphy->dev.parent,
++			 "cfg80211 resume (any): restored\n");
++		return 0;
++	}
++
+ 	if (cfg->wowl.active) {
+ 		brcmf_report_wowl_wakeind(wiphy, ifp);
+ 		brcmf_fil_iovar_int_set(ifp, "wowl_clear", 0);
+@@ -4411,6 +4506,56 @@ static void brcmf_configure_wowl(struct brcmf_cfg80211_info *cfg,
+ 
+ 	brcmf_dbg(TRACE, "Suspend, wowl config.\n");
+ 
++	if (wowl->any) {
++		s32 err;
++
++		cfg->wowl.any_mode = true;
++		dev_info(cfg->wiphy->dev.parent,
++			 "cfg80211 suspend (any): pm_max=%d arp_nd=%d dtim=%u nd_ra=%d pkt_filter=%d\n",
++			 brcmf_suspend_pm_max, brcmf_suspend_arp_nd,
++			 brcmf_suspend_bcn_li_dtim, brcmf_suspend_nd_ra_filter,
++			 brcmf_suspend_pkt_filter);
++		if (brcmf_suspend_arp_nd)
++			brcmf_configure_arp_nd_offload(ifp, true);
++		if (brcmf_suspend_pm_max) {
++			brcmf_fil_cmd_int_get(ifp, BRCMF_C_GET_PM,
++					      &cfg->wowl.pre_pmmode);
++			err = brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_PM,
++						    PM_MAX);
++			if (!err)
++				cfg->wowl.pm_max_set = true;
++			else
++				dev_info(cfg->wiphy->dev.parent,
++					 "SET_PM(PM_MAX) failed (%d)\n", err);
++		}
++		if (brcmf_suspend_bcn_li_dtim) {
++			err = brcmf_fil_iovar_int_set(ifp, "bcn_li_dtim",
++						      brcmf_suspend_bcn_li_dtim);
++			if (!err)
++				cfg->wowl.bcn_li_dtim_set = true;
++			else
++				dev_info(cfg->wiphy->dev.parent,
++					 "bcn_li_dtim=%u failed (%d)\n",
++					 brcmf_suspend_bcn_li_dtim, err);
++		}
++		if (brcmf_suspend_nd_ra_filter) {
++			err = brcmf_fil_iovar_int_set(ifp,
++						      "nd_ra_filter_enable", 1);
++			if (!err)
++				cfg->wowl.nd_ra_filter_set = true;
++			else
++				dev_info(cfg->wiphy->dev.parent,
++					 "nd_ra_filter_enable=1 failed (%d)\n",
++					 err);
++		}
++		if (brcmf_suspend_pkt_filter)
++			brcmf_suspend_pkt_filter_config(cfg, ifp, true);
++		brcmf_bus_wowl_config(cfg->pub->bus_if, true);
++		cfg->wowl.active = true;
++		return;
++	}
++
++	cfg->wowl.any_mode = false;
+ 	if (!brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL_ARP_ND))
+ 		brcmf_configure_arp_nd_offload(ifp, false);
+ 	brcmf_fil_cmd_int_get(ifp, BRCMF_C_GET_PM, &cfg->wowl.pre_pmmode);
+@@ -7826,6 +7971,10 @@ static const struct wiphy_wowlan_support brcmf_wowlan_support = {
+ 	.pattern_min_len = 1,
+ 	.max_pkt_offset = 1500,
+ };
++
++static const struct wiphy_wowlan_support brcmf_wowlan_any_only = {
++	.flags = WIPHY_WOWLAN_ANY,
++};
+ #endif
+ 
+ static void brcmf_wiphy_wowl_params(struct wiphy *wiphy, struct brcmf_if *ifp)
+@@ -7835,6 +7984,12 @@ static void brcmf_wiphy_wowl_params(struct wiphy *wiphy, struct brcmf_if *ifp)
+ 	struct brcmf_pub *drvr = cfg->pub;
+ 	struct wiphy_wowlan_support *wowl;
+ 
++	if (!brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL)) {
++		if (brcmf_wowlan_any)
++			wiphy->wowlan = &brcmf_wowlan_any_only;
++		return;
++	}
++
+ 	wowl = kmemdup(&brcmf_wowlan_support, sizeof(brcmf_wowlan_support),
+ 		       GFP_KERNEL);
+ 	if (!wowl) {
+@@ -7842,6 +7997,8 @@ static void brcmf_wiphy_wowl_params(struct wiphy *wiphy, struct brcmf_if *ifp)
+ 		wiphy->wowlan = &brcmf_wowlan_support;
+ 		return;
+ 	}
++	if (brcmf_wowlan_any)
++		wowl->flags |= WIPHY_WOWLAN_ANY;
+ 
+ 	if (brcmf_feat_is_enabled(ifp, BRCMF_FEAT_PNO)) {
+ 		if (brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL_ND)) {
+@@ -7944,7 +8101,8 @@ static int brcmf_setup_wiphy(struct wiphy *wiphy, struct brcmf_if *ifp)
+ 	wiphy->vendor_commands = brcmf_vendor_cmds;
+ 	wiphy->n_vendor_commands = BRCMF_VNDR_CMDS_LAST - 1;
+ 
+-	if (brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL))
++	if (brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL) ||
++	    (brcmf_wowlan_any && drvr->bus_if->wowl_supported))
+ 		brcmf_wiphy_wowl_params(wiphy, ifp);
+ 	err = brcmf_fil_cmd_data_get(ifp, BRCMF_C_GET_BANDLIST, &bandlist,
+ 				     sizeof(bandlist));
+@@ -8541,21 +8699,28 @@ static void brcmf_free_wiphy(struct wiphy *wiphy)
+ 			kfree(wiphy->iface_combinations[i].limits);
+ 	}
+ 	kfree(wiphy->iface_combinations);
++	wiphy->iface_combinations = NULL;
++	wiphy->n_iface_combinations = 0;
+ 	if (wiphy->bands[NL80211_BAND_2GHZ]) {
+ 		kfree(wiphy->bands[NL80211_BAND_2GHZ]->channels);
+ 		kfree(wiphy->bands[NL80211_BAND_2GHZ]);
++		wiphy->bands[NL80211_BAND_2GHZ] = NULL;
+ 	}
+ 	if (wiphy->bands[NL80211_BAND_5GHZ]) {
+ 		kfree(wiphy->bands[NL80211_BAND_5GHZ]->channels);
+ 		kfree(wiphy->bands[NL80211_BAND_5GHZ]);
++		wiphy->bands[NL80211_BAND_5GHZ] = NULL;
+ 	}
+ 	if (wiphy->bands[NL80211_BAND_6GHZ]) {
+ 		kfree(wiphy->bands[NL80211_BAND_6GHZ]->channels);
+ 		kfree(wiphy->bands[NL80211_BAND_6GHZ]);
++		wiphy->bands[NL80211_BAND_6GHZ] = NULL;
+ 	}
+ #if IS_ENABLED(CONFIG_PM)
+-	if (wiphy->wowlan != &brcmf_wowlan_support)
++	if (wiphy->wowlan != &brcmf_wowlan_support &&
++	    wiphy->wowlan != &brcmf_wowlan_any_only)
+ 		kfree(wiphy->wowlan);
++	wiphy->wowlan = NULL;
+ #endif
+ }
+ 
+@@ -8729,6 +8894,9 @@ detach:
+ 	brcmf_p2p_detach(&cfg->p2p);
+ wiphy_unreg_out:
+ 	wiphy_unregister(cfg->wiphy);
++#ifdef CONFIG_PM
++	cfg->wiphy->wowlan_config = NULL;
++#endif
+ priv_out:
+ 	wl_deinit_priv(cfg);
+ 	brcmf_free_vif(vif);
+@@ -8747,6 +8915,16 @@ void brcmf_cfg80211_detach(struct brcmf_cfg80211_info *cfg)
+ 	brcmf_pno_detach(cfg);
+ 	brcmf_btcoex_detach(cfg);
+ 	wiphy_unregister(cfg->wiphy);
++#ifdef CONFIG_PM
++	/*
++	 * cfg80211_rdev_free_wowlan() called by wiphy_unregister() frees
++	 * wiphy->wowlan_config without NULLing the pointer. brcmf_pcie_reset()
++	 * re-registers the same struct wiphy without wiphy_free(), which
++	 * otherwise leaves a dangling pointer that oopses on the next
++	 * NL80211_CMD_SET_WOWLAN.
++	 */
++	cfg->wiphy->wowlan_config = NULL;
++#endif
+ 	wl_deinit_priv(cfg);
+ 	cancel_work_sync(&cfg->escan_timeout_work);
+ 	brcmf_free_wiphy(cfg->wiphy);
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.h b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.h
+index 63e5345..1f74371 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.h
+@@ -323,6 +323,12 @@ struct brcmf_cfg80211_vif_event {
+  */
+ struct brcmf_cfg80211_wowl {
+ 	bool active;
++	bool any_mode;
++	bool pm_max_set;
++	bool pkt_filter_installed;
++	bool pkt_filter_enabled;
++	bool bcn_li_dtim_set;
++	bool nd_ra_filter_set;
+ 	u32 pre_pmmode;
+ 	struct cfg80211_wowlan_nd_match *nd;
+ 	struct cfg80211_wowlan_nd_info *nd_info;
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
+index f7165df..4e6467e 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
+@@ -63,6 +63,36 @@ static int brcmf_roamoff;
+ module_param_named(roamoff, brcmf_roamoff, int, 0400);
+ MODULE_PARM_DESC(roamoff, "Do not use internal roaming engine");
+ 
++bool brcmf_wowlan_any;
++module_param_named(wowlan_any, brcmf_wowlan_any, bool, 0644);
++MODULE_PARM_DESC(wowlan_any,
++		 "Advertise WIPHY_WOWLAN_ANY so cfg80211 keeps STA association across sleep (default false)");
++
++bool brcmf_suspend_pm_max;
++module_param_named(suspend_pm_max, brcmf_suspend_pm_max, bool, 0644);
++MODULE_PARM_DESC(suspend_pm_max,
++		 "Switch firmware to PM_MAX during WoWLAN-any suspend (default false)");
++
++bool brcmf_suspend_arp_nd;
++module_param_named(suspend_arp_nd, brcmf_suspend_arp_nd, bool, 0644);
++MODULE_PARM_DESC(suspend_arp_nd,
++		 "Explicitly enable ARP/ND offload during WoWLAN-any suspend (default false)");
++
++unsigned int brcmf_suspend_bcn_li_dtim;
++module_param_named(suspend_bcn_li_dtim, brcmf_suspend_bcn_li_dtim, uint, 0644);
++MODULE_PARM_DESC(suspend_bcn_li_dtim,
++		 "DTIM beacon listen interval multiplier during WoWLAN-any suspend (0=off, default 0)");
++
++bool brcmf_suspend_nd_ra_filter;
++module_param_named(suspend_nd_ra_filter, brcmf_suspend_nd_ra_filter, bool, 0644);
++MODULE_PARM_DESC(suspend_nd_ra_filter,
++		 "Enable nd_ra_filter_enable during WoWLAN-any suspend (default false)");
++
++bool brcmf_suspend_pkt_filter;
++module_param_named(suspend_pkt_filter, brcmf_suspend_pkt_filter, bool, 0644);
++MODULE_PARM_DESC(suspend_pkt_filter,
++		 "Drop broadcast/multicast via pkt_filter id 100 during WoWLAN-any suspend (default false)");
++
+ static int brcmf_iapp_enable;
+ module_param_named(iapp, brcmf_iapp_enable, int, 0);
+ MODULE_PARM_DESC(iapp, "Enable partial support for the obsoleted Inter-Access Point Protocol");
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.h b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.h
+index 3bdb698..da4f305 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.h
+@@ -29,6 +29,12 @@ struct brcmf_mp_global_t {
+ };
+ 
+ extern struct brcmf_mp_global_t brcmf_mp_global;
++extern bool brcmf_wowlan_any;
++extern bool brcmf_suspend_pm_max;
++extern bool brcmf_suspend_arp_nd;
++extern unsigned int brcmf_suspend_bcn_li_dtim;
++extern bool brcmf_suspend_nd_ra_filter;
++extern bool brcmf_suspend_pkt_filter;
+ 
+ /**
+  * struct brcmf_mp_device - Device module parameters.
+-- 
+2.56.0
+

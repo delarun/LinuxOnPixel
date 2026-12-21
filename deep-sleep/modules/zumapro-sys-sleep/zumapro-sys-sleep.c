@@ -7,7 +7,8 @@
  *   Implements the AP-side SYS_SLEEP entry/exit sequence required around
  *   mainline PSCI SYSTEM_SUSPEND (SMC 0xC400000E):
  *     1. Wakeup mask programming (WAKEUP_INT_EN 0x3944, WAKEUP2_INT_EN 0x3964,
- *        optional EINT_WAKEUP_MASK 0x3a80..0x3a88 override).
+ *        optional EINT_WAKEUP_MASK 0x3a80..0x3a84 override; 0x3a88 is not
+ *        writable on zumapro — EL3 rejects it with -EINVAL).
  *     2. CPU_INFORM(cpu) = CPU_INFORM_SLEEP (4) via mainline exynos-pmu SMC regmap.
  *     3. Save/restore of 336 CMU/DIV/MUX/QCH/SHORTSTOP/CLKDIVSTEP registers
  *        from Google's flexpmu_cal_system_zuma.h (skipping 223 diagnostic reads).
@@ -120,7 +121,7 @@ MODULE_PARM_DESC(wakeup_int_en1, "PMU WAKEUP2_INT_EN (0x3964) value (stock zumap
 
 static bool eint_mask_override;
 module_param(eint_mask_override, bool, 0644);
-MODULE_PARM_DESC(eint_mask_override, "Override EINT_WAKEUP_MASK(0..2) instead of using pinctrl values (default: false)");
+MODULE_PARM_DESC(eint_mask_override, "Override EINT_WAKEUP_MASK(0..1) instead of using pinctrl values (default: false)");
 
 static unsigned int eint_mask0 = 0xffffffffU;
 module_param(eint_mask0, uint, 0644);
@@ -129,10 +130,6 @@ MODULE_PARM_DESC(eint_mask0, "Override value for PMU EINT_WAKEUP_MASK 0x3a80 (0=
 static unsigned int eint_mask1 = 0xffffffffU;
 module_param(eint_mask1, uint, 0644);
 MODULE_PARM_DESC(eint_mask1, "Override value for PMU EINT_WAKEUP_MASK2 0x3a84 (0=enabled, 1=masked)");
-
-static unsigned int eint_mask2 = 0xffffffffU;
-module_param(eint_mask2, uint, 0644);
-MODULE_PARM_DESC(eint_mask2, "Override value for PMU EINT_WAKEUP_MASK3 0x3a88 (0=enabled, 1=masked)");
 
 struct acpm_fw_hdr {
 	u32 plugins;
@@ -529,16 +526,30 @@ static int zss_syscore_suspend(void *data)
 		return -ECANCELED;
 	}
 
-	/* Program wakeup masks (EINT mask comes from pinctrl unless overridden) */
+	/* Program wakeup masks (EINT mask comes from pinctrl unless overridden).
+	 * Note: zumapro has 58 wakeup EINTs (0..57) in 0x3a80..0x3a84; 0x3a88
+	 * is rejected by EL3 SMC with -EINVAL and must not be written.
+	 */
 	if (eint_mask_override) {
-		regmap_write(ctx->pmureg, ZUMA_PMU_EINT_MASK0, eint_mask0);
-		regmap_write(ctx->pmureg, ZUMA_PMU_EINT_MASK1, eint_mask1);
-		regmap_write(ctx->pmureg, ZUMA_PMU_EINT_MASK2, eint_mask2);
+		ret = regmap_write(ctx->pmureg, ZUMA_PMU_EINT_MASK0, eint_mask0);
+		if (!ret)
+			ret = regmap_write(ctx->pmureg, ZUMA_PMU_EINT_MASK1, eint_mask1);
+		if (ret) {
+			pr_err("failed to write EINT_WAKEUP_MASK(0..1): %d\n", ret);
+			goto err_abort;
+		}
 	}
-	regmap_write(ctx->pmureg, ZUMA_PMU_WAKEUP_STAT, 0);
-	regmap_write(ctx->pmureg, ZUMA_PMU_WAKEUP2_STAT, 0);
-	regmap_write(ctx->pmureg, ZUMA_PMU_WAKEUP_INT_EN, wakeup_int_en0);
-	regmap_write(ctx->pmureg, ZUMA_PMU_WAKEUP2_INT_EN, wakeup_int_en1);
+	ret = regmap_write(ctx->pmureg, ZUMA_PMU_WAKEUP_STAT, 0);
+	if (!ret)
+		ret = regmap_write(ctx->pmureg, ZUMA_PMU_WAKEUP2_STAT, 0);
+	if (!ret)
+		ret = regmap_write(ctx->pmureg, ZUMA_PMU_WAKEUP_INT_EN, wakeup_int_en0);
+	if (!ret)
+		ret = regmap_write(ctx->pmureg, ZUMA_PMU_WAKEUP2_INT_EN, wakeup_int_en1);
+	if (ret) {
+		pr_err("failed to program WAKEUP_INT_EN/STAT: %d\n", ret);
+		goto err_abort;
+	}
 
 	/* Hint TF-A / APM that we are entering SYS_SLEEP */
 	ret = regmap_write(ctx->pmureg, ZUMA_PMU_CPU_INFORM(cpu),
@@ -554,10 +565,16 @@ static int zss_syscore_suspend(void *data)
 	if (ret)
 		goto err_abort;
 
-	ctx->entered_sys_sleep = true;
-	pr_info("entering SYS_SLEEP on cpu%u: saved=%u wake_en=0x%08x/0x%08x pre apdn=%u mifdn=%u\n",
-		cpu, saved_cnt, wakeup_int_en0, wakeup_int_en1,
-		ctx->apdn_prev, ctx->mifdn_prev);
+	{
+		unsigned int em0 = 0, em1 = 0;
+
+		regmap_read(ctx->pmureg, ZUMA_PMU_EINT_MASK0, &em0);
+		regmap_read(ctx->pmureg, ZUMA_PMU_EINT_MASK1, &em1);
+		ctx->entered_sys_sleep = true;
+		pr_info("entering SYS_SLEEP on cpu%u: saved=%u wake_en=0x%08x/0x%08x eint=0x%08x/0x%08x pre apdn=%u mifdn=%u\n",
+			cpu, saved_cnt, wakeup_int_en0, wakeup_int_en1,
+			em0, em1, ctx->apdn_prev, ctx->mifdn_prev);
+	}
 	return 0;
 
 err_abort:
@@ -702,7 +719,6 @@ static bool zss_verify_pmureg(struct regmap *pmureg)
 		ZUMA_PMU_SYSTEM_CTRL,
 		ZUMA_PMU_EINT_MASK0,
 		ZUMA_PMU_EINT_MASK1,
-		ZUMA_PMU_EINT_MASK2,
 	};
 	unsigned int i, val = 0;
 

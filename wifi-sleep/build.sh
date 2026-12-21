@@ -3,12 +3,13 @@
 # Build and verify everything in wifi-sleep/ without modifying build/cache/
 # or any directory outside wifi-sleep/ (uses wifi-sleep/work/ for temp copies):
 #   1. Syntax-check all shell scripts and python helpers.
-#   2. Verify git apply --check for patches 0001..0003 on K/ (stacked).
-#   3. Compile-check ALL patched brcmfmac C files (pcie.c, cfg80211.c, common.c)
-#      on a stacked copy in wifi-sleep/work/ using exact clang flags from
-#      out-stallion/drivers/net/wireless/broadcom/brcm80211/brcmfmac/.*.o.cmd.
+#   2. Verify git apply --check for patches 0001..0003 (0001 & 0002 directly on
+#      K/, and stacked 0001..0003 on a clean copy of drivers/net/wireless/broadcom/brcm80211).
+#   3. Build patched brcmfmac.ko and brcmfmac-wcc.ko via M=.../brcm80211
+#      (ARCH=arm64 LLVM=1 W=1), strip debug info with llvm-strip --strip-debug,
+#      and verify vermagic and module parameters.
 #   4. Build out-of-tree module wlan-host-wake.ko against out-stallion
-#      (ARCH=arm64 LLVM=1 W=1) and check vermagic.
+#      (ARCH=arm64 LLVM=1 W=1), strip debug info, and verify vermagic.
 #   5. Preprocess, compile, and fdtoverlay-verify both DT overlays
 #      (stallion-wifi-sleep.dtso and stallion-wifi-wake-probe.dtso) onto a copy
 #      of stallion-overlaid.dtb.
@@ -46,60 +47,39 @@ echo "=== 2. git apply --check on K/ (individual 0001, 0002 & stacked 0001..0003
 git -C "$S" apply --check "$here/patches/0001-"*.patch
 git -C "$S" apply --check "$here/patches/0002-"*.patch
 
-PATCHED_FILES=(
-    "drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c"
-    "drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.h"
-    "drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c"
-    "drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.h"
-    "drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c"
-)
-for rel in "${PATCHED_FILES[@]}"; do
-    mkdir -p "$work/src/$(dirname "$rel")"
-    cp "$S/$rel" "$work/src/$rel"
-done
+mkdir -p "$work/tree/drivers/net/wireless/broadcom"
+cp -a "$S/drivers/net/wireless/broadcom/brcm80211" \
+      "$work/tree/drivers/net/wireless/broadcom/brcm80211"
 
-git -C "$work/src" init -q
+git -C "$work/tree" init -q
 for p in "$here/patches/"0*.patch; do
     echo "  git apply --check + apply: $(basename "$p")"
-    git -C "$work/src" apply --check "$p"
-    git -C "$work/src" apply "$p"
+    git -C "$work/tree" apply --check "$p"
+    git -C "$work/tree" apply "$p"
 done
 echo "  git apply --check (individual + stacked 0001..0003) PASSED."
 
-echo "=== 3. Compile-check of patched brcmfmac C files ==="
+echo "=== 3. Build patched brcmfmac.ko & brcmfmac-wcc.ko (ARCH=arm64 LLVM=1 W=1) ==="
+make -C "$O" M="$work/tree/drivers/net/wireless/broadcom/brcm80211" \
+     ARCH=arm64 LLVM=1 W=1 -j"$(nproc)" modules
 
-compile_staged() {
-    local rel=$1
-    local base dir cmdfile cmd
-    base=$(basename "$rel")
-    dir=$(dirname "$rel")
-    cmdfile="$O/$dir/.${base%.c}.o.cmd"
-    mkdir -p "$work/obj/$dir"
-    cmd=$(sed -n '1s/^savedcmd_[^ ]* := //p' "$cmdfile")
-    cmd=${cmd%%;*}
-    cmd=$(python3 - "$cmd" "$S/$rel" "$work/src/$rel" "$work/src/$dir" "$work/obj/$dir/${base%.c}.o" <<'PY'
-import re, sys
-cmd, old_src, new_src, new_inc_dir, new_obj = sys.argv[1:6]
-cmd = cmd.replace(old_src, new_src)
-cmd = re.sub(r'-o\s+\S+', '-o ' + new_obj, cmd, count=1)
-cmd = re.sub(r'-Wp,-MMD,\S+', '', cmd)
-# Ensure patched local headers in $work/src/$dir are searched before $S/$dir
-cmd = cmd.replace(' -I', f' -I{new_inc_dir} -I', 1)
-print(cmd)
-PY
-)
-    (cd "$O" && eval "$cmd")
-    echo "  OK compiled patched $rel -> $(basename "$work/obj/$dir/${base%.c}.o")"
-}
+cp "$work/tree/drivers/net/wireless/broadcom/brcm80211/brcmfmac/brcmfmac.ko" \
+   "$out/brcmfmac.ko"
+cp "$work/tree/drivers/net/wireless/broadcom/brcm80211/brcmfmac/wcc/brcmfmac-wcc.ko" \
+   "$out/brcmfmac-wcc.ko"
+llvm-strip --strip-debug "$out/brcmfmac.ko" "$out/brcmfmac-wcc.ko"
 
-compile_staged "drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c"
-compile_staged "drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c"
-compile_staged "drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c"
+ls -lh "$out/brcmfmac.ko" "$out/brcmfmac-wcc.ko"
+echo "--- modinfo brcmfmac.ko ---"
+modinfo "$out/brcmfmac.ko" | grep -E '^(filename|vermagic|parm):'
+echo "--- modinfo brcmfmac-wcc.ko ---"
+modinfo "$out/brcmfmac-wcc.ko" | grep -E '^(filename|vermagic|depends):'
 
 echo "=== 4. Build out-of-tree module wlan-host-wake.ko (LLVM=1 W=1) ==="
 make -s -C "$O" M="$here/modules/wlan-host-wake" ARCH=arm64 LLVM=1 W=1 clean
 make -C "$O" M="$here/modules/wlan-host-wake" ARCH=arm64 LLVM=1 W=1 modules
 cp "$here/modules/wlan-host-wake/wlan-host-wake.ko" "$out/wlan-host-wake.ko"
+llvm-strip --strip-debug "$out/wlan-host-wake.ko"
 echo "--- modinfo wlan-host-wake.ko ---"
 modinfo "$out/wlan-host-wake.ko" | grep -E '^(filename|description|vermagic|parm):'
 
@@ -132,7 +112,9 @@ grep -q 'wlan-host-wake-pins' "$out/stallion-stallion-wifi-wake-probe.dts"
 grep -A 6 'wlan-reg-on-pins' "$out/stallion-stallion-wifi-wake-probe.dts" | grep -q 'pin-con-pdn = <0x03>'
 
 echo "=== 6. Artifact checksums ==="
-sha256sum "$out/wlan-host-wake.ko" \
+sha256sum "$out/brcmfmac.ko" \
+          "$out/brcmfmac-wcc.ko" \
+          "$out/wlan-host-wake.ko" \
           "$out/stallion-wifi-sleep.dtbo" \
           "$out/stallion-wifi-wake-probe.dtbo"
 echo "=== ALL CHECKS PASSED ==="
