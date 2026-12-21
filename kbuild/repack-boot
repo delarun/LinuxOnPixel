@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Собирает boot.img (заголовок Android v4, ядро в lz4, без ramdisk) из свежесобранного Image
+# и подписывает его так же, как образ, который уже стоит на телефоне (тестовый ключ AVB,
+# те же rollback index и свойства). Использование: kbuild/repack-boot КУДА/boot.img [ОБРАЗЕЦ.img]
+# Образец нужен только для сверки параметров подписи; по умолчанию build/cpuidle-full/boot.img.
+set -euo pipefail
+here=$(cd "$(dirname -- "$0")/.." && pwd)
+out=${1:?куда положить boot.img}
+ref=${2:-$here/build/cpuidle-full/boot.img}
+k=$here/build/cache/ubuntu-mobile/kernel
+mkdir -p "$(dirname "$out")"
+exec docker run --rm --user "$(id -u):$(id -g)" -v "$here:$here" -w "$here" -e HOME="$here/build/home" \
+    -e OUT="$(realpath -m "$out")" -e REF="$ref" -e K="$k" linuxonpixel-kbuild bash -euc '
+tc=$K/toolchain
+avb="python3 -B $tc/avb/avbtool.py"
+info=$($avb info_image --image "$REF")
+size=$(sed -n "s/^Image size: *\([0-9]*\) bytes/\1/p" <<<"$info")
+rb=$(sed -n "s/^Rollback Index: *\([0-9]*\)$/\1/p" <<<"$info")
+osv=$(sed -n "s/.*os_version -> .\([0-9]*\).$/\1/p" <<<"$info")
+patch=$(sed -n "s/.*security_patch -> .\([0-9-]*\).$/\1/p" <<<"$info")
+[[ -n $size && -n $rb && -n $osv && -n $patch ]] || { echo "не удалось прочитать параметры подписи образца"; exit 1; }
+w=$(mktemp -d); trap "rm -rf $w" EXIT
+lz4 -l -9 -f -q "$K/out-stallion/arch/arm64/boot/Image" "$w/Image.lz4"
+python3 -B "$tc/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$w/Image.lz4" --cmdline "" --output "$w/boot.img"
+salt=$(sha256sum "$w/boot.img" | cut -d" " -f1)
+$avb add_hash_footer --image "$w/boot.img" --partition_name boot --partition_size "$size" \
+  --algorithm SHA256_RSA4096 --key "$tc/avb/test/data/testkey_rsa4096.pem" --salt "$salt" \
+  --rollback_index "$rb" --prop "com.android.build.boot.os_version:$osv" \
+  --prop "com.android.build.boot.security_patch:$patch"
+[[ $(stat -c %s "$w/boot.img") == "$size" ]] || { echo "образ не дополнен до $size байт"; exit 1; }
+$avb verify_image --image "$w/boot.img" --key "$tc/avb/test/data/testkey_rsa4096.pem" | tail -1
+cp "$w/boot.img" "$OUT"
+echo "$(sha256sum "$OUT" | cut -c1-16)  $OUT  ядро $(cat "$K/out-stallion/include/config/kernel.release")"
+'
