@@ -1,0 +1,242 @@
+
+/************************************/
+/*          No kernel logs          */
+/************************************/
+[   0.000000] [I] [GS] secure payload loading took 0ms
+[   0.000000] [I] [GS] platform info binded: true
+[   0.000000] [I] [GS] platform info: 061306010000
+[   7.539597] [I] [MAIN] 
+welcome to lk/MP
+
+[   7.539630] [I] [MAIN] boot args 0x1 0x0 0x0 0x0
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.540396] [I] [GS] acpm locks regulators
+[   7.540450] [I] [GS] Soc Product ID: 0x09875
+[   7.540487] [I] [GS] Soc rev: A1
+[   7.540519] [I] [GS] Soc ID: 0x10b52c3dea48
+[   7.540557] [I] [GS] DVFS version: 2
+[   7.540594] [E] [LNXDBG] magic_number must be 0xcceeddff but 0x00000000
+[   7.540649] [E] [LNXDBG] vendor magic_number must be 0xcceeddff but 0x00000000
+[   7.540742] [I] [PMIC] S2MPG_M CHIPID read: 0x10
+[   7.540811] [I] [PMIC] S2MPG_S CHIPID read: 0x10
+[   7.540881] [I] [PMIC] S2MPG_M PWRONSRC read: 0x4
+[   7.540953] [I] [PMIC] S2MPG_M OFFSRC1 read: 0x10
+[   7.541024] [I] [PMIC] S2MPG_M OFFSRC2 read: 0x0
+[   7.541094] [I] [PMIC] S2MPG_M RTC_WTSR read: 0x7e
+[   7.541142] [I] [PMIC] S2MPG_M INT1: 0x30
+[   7.541179] [I] [PMIC] S2MPG_M INT2: 0x0
+[   7.541210] [I] [PMIC] S2MPG_M INT3: 0x0
+[   7.541240] [I] [PMIC] S2MPG_M INT4: 0x0
+[   7.541274] [I] [PMIC] S2MPG_M INT5: 0x0
+[   7.541338] [I] [PMIC] S2MPG_S OFFSRC1 read: 0x11
+[   7.541384] [I] [PMIC] S2MPG_S INT1: 0x83
+[   7.541416] [I] [PMIC] S2MPG_S INT2: 0x0
+[   7.541450] [I] [PMIC] S2MPG_S INT3: 0x0
+[   7.541481] [I] [PMIC] S2MPG_S INT4: 0x0
+[   7.541516] [I] [PMIC] S2MPG_S INT5: 0x0
+APC Bootmetrics:
+  BL1: MT:1 / DT:ENTRY / 103752 us
+  BL1: MT:2 / DT:LOAD  / 7376 us
+  BL1: MT:F / DT:EXIT  / 142272 us
+  PBL: MT:1 / DT:ENTRY / 142408 us
+  PBL: MT:2 / DT:LOAD  / 19472 us
+  PBL: MT:F / DT:EXIT  / 207352 us
+  BL2: MT:1 / DT:ENTRY / 208912 us
+  BL2: MT:2 / DT:LOAD  / 160 us
+  BL2: MT:3 / DT:LOAD  / 152 us
+  BL2: MT:4 / DT:CHECK / 336984 us
+  BL2: MT:5 / DT:CHECK / 2096 us
+  BL2: MT:6 / DT:LOAD  / 6809704 us
+  BL2: MT:7 / DT:CHECK / 6905224 us
+  BL2: MT:8 / DT:CHECK / 6905360 us
+  BL2: MT:9 / DT:LOAD  / 44472 us
+  BL2: MT:A / DT:LOAD  / 31416 us
+  BL2: MT:B / DT:LOAD  / 301160 us
+  BL2: MT:C / DT:LOAD  / 8 us
+  BL2: MT:F / DT:EXIT  / 7331728 us
+  PBL: MT:3 / DT:LOAD  / 81776 us
+  PBL: MT:4 / DT:LOAD  / 27944 us
+  PBL: MT:5 / DT:LOAD  / 5968 us
+  PBL: MT:6 / DT:CHECK / 7462560 us
+  PBL: MT:7 / DT:CHECK / 7462704 us
+  EL3: MT:1 / DT:ENTRY / 7465480 us
+  EL3: MT:D / DT:CHECK / 7481080 us
+  EL3: MT:E / DT:CHECK / 7527648 us
+  EL3: MT:F / DT:EXIT  / 7527688 us
+APC Breadcrumbs(v2.4):
+ stages(S): 00000000 / 0000404F
+  flags(S): 00000000 / 000022C0
+stages(NS): 00000000 / 00005004
+ flags(NS): 00000000 / 0000D400
+    status: 00000000 / 00000000
+    device: 00000000 / 00000001
+   tmutrip: 00000000 / 00000000
+     reset: 00000000 / 00180000
+[   7.542512] [E] [DBGC] GSA Breadcrumb:
+00000000 0000000d 00000000 00000000  |................|
+00000000 00000000 00000001           |............    |
+[   7.542653] [I] [DPM] SBDP initialized: chipid allowed=0, dpm_state=0x0000
+[   7.542711] [E] [DPM] check header failed
+[   7.542846] [I] [dev] initializing device i2c:usi00
+[   7.542891] [I] [I2C] usi00: version 2.2
+[   7.542944] [I] [dev] initializing device i2c:usi04
+[   7.542990] [I] [I2C] usi04: version 2.2
+[   7.543042] [I] [dev] initializing device i2c:usi06
+[   7.543086] [I] [I2C] usi06: version 2.2
+[   7.543134] [I] [dev] initializing device i2c:usi09
+[   7.543175] [I] [I2C] usi09: version 2.2
+[   7.543227] [I] [dev] initializing device i2cm:i2cm0
+[   7.543274] [I] DVFS init
+[   7.545528] [I] DVFS init done
+[   7.545561] [I] [UFS] UFS EVT version 0
+[   7.545609] [I] [UFS] controller version 3.0 found
+[   7.545649] [I] [UFS] capabilities 0x1383ff1f
+[   7.545854] [I] [UFS] UFS device found
+zuma_ufs_device_init_done
+[   7.545905] [E] [UFS] ufshc_notify done
+[   7.545976] [I] [UFS] ufshc_power_mode_change HS gear 4
+[   7.556172] [I] [UFS] ufshc: bBootLunEn 0x2
+[   7.556295] [I] [UFS] UFS device SKhynix HN8T05DEHKX073 version 3.1
+[   7.556344] [I] [UFS] Enabled LUNs found 4
+[   7.556406] [I] [UFS] UFS device total size 127984992256
+[   7.556493] [I] [UFS] Temp too high enabled
+[   7.556571] [I] [UFS] Temp too low enabled
+[   7.557037] [I] [UFS] Write Booster: available buffer=0x0 lifetime=0x1 current buffer=0x1e00
+[   7.557126] [I] [RIPCURRENTPRO] boot slot: b
+[   7.558883] [I] [A/B] slot data a: 0x00001a02
+[   7.558918] [I] [A/B] slot data b: 0x00001401
+[   7.559515] [I] [RIPCURRENTPRO] platform info: 061306010000
+[   7.559706] [I] [dev] initializing device cs40l2x:cs40l26
+[   7.566703] [I] [CS40L2x] CS40L26 found
+[   7.568372] [I] [dev] initializing device nfc:st21nfc
+[   7.570285] [I] [MAX77759] tcpc vendor id 56
+[   7.570323] [I] TCPM: C implementation is used
+[   7.571269] [BMS] found 77779 on usi6
+[   7.571299] [BMS] bms_init init usi10 as sec_i2c
+[   7.571336] [I] [dev] initializing device i2c:usi10
+[   7.571379] [I] [I2C] usi10: version 2.2
+[   7.571725] [I] [MAX77779fg] FG device name 0x5100
+[   7.572079] [I] [MAX77779fg] FG firmware 3.26 (rev: 0x02), TestProgramRev: 62
+[   7.572540] [I] [BMS] [max77779fg] SOC(60), VCELL(4038), INOW(241), IAVG(207)
+[   7.573121] [I] [BMS] fship 0x0
+[   7.573250] [I] [BMS] master disconnect reason 0x0
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.576050] [I] [FUSE] LCS state:PRODUCTION
+[   7.576272] [I] [RIPCURRENTPRO] saving ddr training data
+[   7.577521] [I] [FFU] no valid file
+[TMU:0] 59
+[TMU:1] 56
+[   7.614957] [I] [BOOTREASON_HIST] cur=0xcccc, prev=0xcccc
+[   7.618291] [I] [DSIM] dsim_probe dsim0+
+[   7.618333] [I] [DSIM] using data lane count(4)
+[   7.627276] [E] [RIPCURRENTPRO] 
+Reboot Info:
+  RST_STAT: 0x180000 - PIN_RESET | PO_RESET
+  GSA_RESET_STATUS: 0x1 - GSA_PINRESET
+  Reboot reason: 0xcccc - Long Press Power Key Reboot (MASTER DISCONNECT)
+  Reboot mode: 0x0 - Normal Boot
+[   7.646541] [E] [EUSB] failed to get eUSB revision -62
+[   7.646586] [I] [FB] Set EUSB Ref clock auto
+[   7.646674] [E] [DSIM] dsim0 wait phy pll stable
+[   7.647631] [I] LK build date: Sep 24 2026, time: 07:33:51
+[   7.647673] [I] BL version: stallion-17.0-16433847
+[   7.647709] [I] BL type: official build
+[   7.663792] [I] [DPU] Succeeded to read panel product id : 0x3580a040
+[   7.663841] [E] [DPU] is_compatible is not defined!
+[   7.663882] [I] [DPU] panel_rev: 0x1000
+[   7.664014] [I] [DSIM] use panel google-staea for dsim0
+[   7.664054] [I] [DSIM] dsim_probe -: dsim0 driver(cmd mode) has been probed.
+[   7.664106] [I] [DSIM] dsim_probe dsim1+
+[   7.664142] [I] [DSIM] using data lane count(4)
+[   7.664211] [E] [DSIM] dsim1 wait phy pll stable
+starting app pixel_loader
+[   7.715088] [E] [DSIM] timeout!! wait for DSIM interrupt (0x40300004)
+[   7.715149] [E] [DSIM] MIPI DSIM (id=6) read Timeout! 0x4
+[   7.715188] [E] [DSIM] dsim fail to get panel operation
+[   7.715264] [E] [DSIM] dsim has error.
+[   7.715294] [E] [DSIM] dsim_probe -: dsim1 probe failed.
+[   7.715333] [I] [DSIM] dsim1 probe was failed
+[   7.715365] [I] [DSIM] dsim_init -: set dsim0 driver as primary.
+[   7.731572] [E] [DSIM] dsim0 wait phy pll stable
+[   7.745709] [I] [PXL] sota: empty signature.
+[   7.745747] [I] [PXL] ABL start time (METRICS_BL3): 7527ms
+[   7.745795] [I] [PXL] AB Decision: decrement active slot boot retry
+[   7.745845] [I] [PXL] AB Decisions: 11111111
+[   7.746073] [I] [MAX77759] TCPC BC1.2, type: 1 val:1
+[   7.746352] [I] [PXL] boot voltage threshold=3500mV, battery voltage=4038mV(ret=0)
+[   7.746412] [I] [PXL] bootloader message:
+[   7.746747] [I] [MAX77759] TCPC BC1.2, type: 1 val:1
+[   7.747009] [I] [PXL] boot voltage threshold=3500mV, battery voltage=4038mV(ret=0)
+[   7.747090] [I] [DPP] dpp_probe +
+[   7.747119] [I] [DPP] dpp-0's attr is (0x004d0047)
+[   7.747155] [I] [DPP] dpp(0) init resources.
+[   7.747216] [I] [DPP] dpp_probe -: dpp0 is probed successfully
+[   7.747267] [I] [DECON] decon-int: max win6, command mode, hw trigger
+[   7.747324] [I] [DECON] single dsi mode
+[   7.747367] [I] [decon0] d_path(0xB1) DSCC DSC_ENC1 DSC_ENC0 OFIFO.0
+[   7.747480] [I] [decon0] sel(0x0) OFIFO.0 - dsim0 - google-staea
+[   7.747531] [I] [DECON] Display 1st window(5) xres(1080) yres(2424) win_start_pos(0) win_end_pos(9770437)
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+[   7.786867] [I] TCPM: port connected
+avb_slot_verify.c:443: ERROR: dtbo_b: Hash of data does not match digest in descriptor.
+avb_slot_verify.c:443: ERROR: vendor_boot_b: Hash of data does not match digest in descriptor.
+avb_slot_verify.c:443: ERROR: vendor_kernel_boot_b: Hash of data does not match digest in descriptor.
+[   7.890968] [I] [DECON] decon0 registered successfully
+[   7.891550] [I] [AVB] boot_state: 170000:20261205:20261005
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.892928] [I] [AND] using init_boot ramdisk
+[   7.892967] [I] [AND] using vendor_kernel_boot ramdisk
+[   7.893080] [I] [AND] kernel: addr:0xffff0000a0011000, size:119dac7
+[   7.934285] [I] [AND] kernel: total_time:41
+[   7.934354] [I] [AND] vendor kernel ramdisk copy
+[   7.934391] [I] [AND] ramdisk dst addr: 0xffff0000b0000000 src addr: 0xffff0000a9931000 size: 0x34c3cc(3457996)
+[   7.934470] [I] [AND] padding prepended: 0
+[   7.935164] [I] [AND] vendor ramdisk copy
+[   7.935196] [I] [AND] ramdisk dst addr: 0xffff0000b034c3cc src addr: 0xffff0000a5931000 size: 0x40(64)
+[   7.935267] [I] [AND] padding prepended: 4
+[   7.935299] [I] [AND] ramdisk copy
+[   7.935327] [I] [AND] ramdisk dst addr: 0xffff0000b034c410 src addr: 0xffff0000a4011000 size: 0x40(64)
+[   7.935394] [I] [AND] padding prepended: 0
+[   7.935428] [I] [AND] Ramdisk load size with padding: 3458128
+[   7.935647] [I] [DTBO] rev: 09875.00.00
+[   7.935683] [I] [DTBO] rev: 09875.00.01
+[   7.935714] [I] [DTBO] SOC DTB: index:0
+[   7.935751] [I] [DTBO] DTBO match: id 0x61306, rev 0x10000
+[   7.937635] [I] [AND] Debug Policy not merged
+[   7.938438] [I] [AND] MTE S: 0, NS: 0, tag base: 0x0
+[   7.940505] [I] [AND] bootmode:
+[   7.940555] [I] [AND] DDR size: 8GiB
+[   7.940586] [I] [AND] DDR Manufacturer: Hynix
+[   7.943796] [E] [GSA] response error 1
+[   7.943839] [E] [AND] failed to get gsa rom patch ver -7
+[   7.944018] [I] [AND] ro.misctrl.16kb_before=0
+[   7.944079] [I] [AND] console is disabled
+[   7.944276] [I] [BOOT] secure dram base 0xb6200000, size 0x9e00000
+[   7.944345] [I] [BOOT] secure PGTBL base 0xe0000000, size 58720256
+[   7.944945] [I] [BOOT] MTE S: 0, NS: 0, tag base: 0x0
+[   7.945406] [I] [BOOT] Connector class: /hsi2c@108D0000/max77759tcpc/connector path not found (-1)
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   7.958126] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d path not found (-1)
+[   7.958360] [I] [FDT] device: /reserved-memory/debug_snapshot/log_array_reset path not found (-1)
+[   7.958584] [I] [FDT] device: /reserved-memory/debug_snapshot/log_kevents path not found (-1)
+[   7.958808] [I] [FDT] device: /reserved-memory/debug_snapshot/log_itmon path not found (-1)
+[   7.959046] [I] [FDT] device: /reserved-memory/debug_snapshot/log_s2d_extract path not found (-1)
+[   7.959348] [I] [FDT] device: /google,mitigation path not found (-1)
+[   7.962504] [I] [AND] ro.boot.hardware.cpu.pagesize=4096
+[   7.962570] [I] [DPU] panel settings after overriding: google-staea.3580a040@dsim0 null@dsim1
+[   7.979456] [I] [AND] linux,initrd-start: 0xb0000000, linux,initrd-end: 0xb0354451
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+[   8.004998] [E] [AVB] avb slot data invalid
+[   8.005034] [W] [PKVM_PVMFW] failed to get microdroid vendor hashtree digest from avb property, skip appending value
+trusty_dev_common.c: INFO selected trusty api version: 3 (requested 3)
+[   8.006358] [W] [PKVM_PVMFW] no avf debug policy, because dpm is NULL
+[  10.404705] [I] [A/B] slot data a: 0x00001a02
+[  10.404743] [I] [A/B] slot data b: 0x00001401
+avb_slot_verify.c:864: ERROR: boot_b: Public key used to sign data does not match key in chain partition descriptor.
+avb_slot_verify.c:864: ERROR: init_boot_b: Public key used to sign data does not match key in chain partition descriptor.
+[  10.433803] [E] [AVB] avb slot data invalid
+[  10.433839] [E] [RIPCURRENTPRO] fingerprint property not found
+[  10.566868] [I] [UFS] shutdown complete
+[  10.566950] [E] [PSTORE] unable to get a real pram. create a dummy pram buffer

@@ -1,0 +1,22 @@
+=== Pixel 10a SYS_SLEEP check: stage=3-live wake=narrow sec=30 ts=20261221-175023 ===
+uname: Linux pixel 7.3.0-rc6-omamobile-push1-pocket-1d246ceddf89 #1 SMP PREEMPT 2026-12-07 00:00:00 +0000 aarch64 GNU/Linux
+root: /dev/mapper/linuxroot
+UFS spm_lvl: 5
+mem_sleep: [s2idle] deep
+online CPUs: 0-7
+suspend_stats: success=1 fail=1
+battery:
+  max77779-battery: status=Charging current_now=10156 uA voltage_now=4029921 uV
+  tcpm-source-psy-4-0025: status= current_now=0 uA voltage_now=5000000 uV
+=== Stage 3B: LIVE SYS_SLEEP (HIGH RISK: single 30s wake, profile=narrow) ===
+gs_decon.screen_off=2 (recommend 2 + DPMS off before 3B)
+rtcwake: assuming RTC uses UTC ...
+rtcwake: wakeup using /dev/rtc0 at Mon Dec 21 17:50:54 2026
+RTC wakealarm armed: 1797875454 (now=1797875423, +30s)
+Pre-sleep status:
+enable=1 dry_run=0 pmureg_ready=1 defer_pad_release=1
+wakeup_int_en=0x00000011/0x00040010 eint_override=1
+flexpmu_dbg=FOUND (SRAM+0x29b28)
+live_counters: early=0 apsocdn=0 mifdn=0 mif_req=0x03
+stats: deep_blocked=0 dry_run=1 real_sleep=0 early_wake=0
+last_wake: stat0=0x00000000 stat1=0x00000000 apdn_delta=0 mifdn_delta=0
