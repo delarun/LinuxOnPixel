@@ -39,3 +39,4 @@ modules.order
 __pycache__/
 *.pyc
 /audio/files/firmware/*.bin
+/aod/ref/
