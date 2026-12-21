@@ -13,3 +13,29 @@ last_wake: stat0=0x00000000 stat1=0x00000000 apdn_delta=0 mifdn_delta=0
 17:15:19 rc=1 ok=0 fail=2 last_failed_dev= last_failed_step= mem_sleep=[s2idle] deep online=0-7
 stats: deep_blocked=1 dry_run=1 real_sleep=0 early_wake=0
 last_wake: stat0=0x00000000 stat1=0x00000000 apdn_delta=0 mifdn_delta=0
+[  942.409112] zumapro-sys-sleep: dry_run: cpu0 saved 336/336 CMU regs, pre apdn=0 mifdn=0 early=0 mif_req=0x03; aborting before PSCI SYSTEM_SUSPEND
+17:10:20 start blocked: enable=N dry_run=Y ok=2 fail=0
+/usr/local/lib/linuxonpixel/deep-path-test.sh: line 24: echo: write error: Device or resource busy
+17:10:20 rc=1 ok=2 fail=1 last_failed_dev=cpif last_failed_step=suspend_noirq mem_sleep=[s2idle] deep online=0-7
+stats: deep_blocked=0 dry_run=0 real_sleep=0 early_wake=0
+last_wake: stat0=0x00000000 stat1=0x00000000 apdn_delta=0 mifdn_delta=0
+17:14:46 start blocked: enable=N dry_run=Y ok=0 fail=0
+/usr/local/lib/linuxonpixel/deep-path-test.sh: line 24: echo: write error: Operation not permitted
+17:14:47 rc=1 ok=0 fail=1 last_failed_dev= last_failed_step= mem_sleep=[s2idle] deep online=0-7
+stats: deep_blocked=1 dry_run=0 real_sleep=0 early_wake=0
+last_wake: stat0=0x00000000 stat1=0x00000000 apdn_delta=0 mifdn_delta=0
+17:29:33 start blocked: enable=N dry_run=Y ok=0 fail=2
+/usr/local/lib/linuxonpixel/deep-path-test.sh: line 24: echo: write error: Operation not permitted
+17:29:35 rc=1 ok=0 fail=3 last_failed_dev= last_failed_step= mem_sleep=[s2idle] deep online=0-7
+stats: deep_blocked=2 dry_run=1 real_sleep=0 early_wake=0
+last_wake: stat0=0x00000000 stat1=0x00000000 apdn_delta=0 mifdn_delta=0
+17:15:19 start dryrun: enable=Y dry_run=Y ok=0 fail=1
+/usr/local/lib/linuxonpixel/deep-path-test.sh: line 24: echo: write error: Operation canceled
+17:15:19 rc=1 ok=0 fail=2 last_failed_dev= last_failed_step= mem_sleep=[s2idle] deep online=0-7
+stats: deep_blocked=1 dry_run=1 real_sleep=0 early_wake=0
+last_wake: stat0=0x00000000 stat1=0x00000000 apdn_delta=0 mifdn_delta=0
+17:29:55 start dryrun: enable=Y dry_run=Y ok=0 fail=3
+/usr/local/lib/linuxonpixel/deep-path-test.sh: line 24: echo: write error: Operation canceled
+17:29:57 rc=1 ok=0 fail=4 last_failed_dev= last_failed_step= mem_sleep=[s2idle] deep online=0-7
+stats: deep_blocked=2 dry_run=2 real_sleep=0 early_wake=0
+last_wake: stat0=0x00000000 stat1=0x00000000 apdn_delta=0 mifdn_delta=0
